@@ -1,0 +1,24 @@
+# Build & deploy artifacts / secrets
+.cache/
+.env
+.env.*
+!.env.deploy.example
+node_modules/
+__pycache__/
+*.pyc
+*.gz
+
+# Generated site content & large media (built by scripts/build_site.py, synced via deploy_vps.sh / upload_r2.py)
+site/content/
+site/content-tikz/
+site/assets/
+site/audio/
+site/pdfs/
+site/data/
+site/sitemap.xml
+site/robots.txt
+
+# Editor / OS
+.DS_Store
+*.swp
+*.swo

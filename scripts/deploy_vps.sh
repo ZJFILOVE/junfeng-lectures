@@ -109,10 +109,13 @@ if [ -n "${VPS_PROXY_PORT:-}" ]; then
   SSH_OPTS+=(-o "ProxyCommand=python3 $PROXY_PY %h %p")
 fi
 
-RSYNC_RSH="ssh"
-for opt in "${SSH_OPTS[@]}"; do
-  RSYNC_RSH+=" $(printf '%q' "$opt")"
-done
+RSYNC_RSH="ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o 'UserKnownHostsFile=$VPS_KNOWN_HOSTS'"
+if [ -n "$VPS_SSH_KEY" ]; then
+  RSYNC_RSH+=" -i '$VPS_SSH_KEY'"
+fi
+if [ -n "${VPS_PROXY_PORT:-}" ]; then
+  RSYNC_RSH+=" -o 'ProxyCommand=python3 $PROXY_PY %h %p'"
+fi
 
 REL_NAME="$(date -u +%Y%m%dT%H%M%SZ)"
 PREV_REL="$(ssh "${SSH_OPTS[@]}" "${VPS_USER}@${VPS_HOST}" "readlink -f '$VPS_REMOTE_BASE/current' 2>/dev/null || true")"

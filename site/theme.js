@@ -7,7 +7,7 @@
     const font = localStorage.getItem('terminal-font');
     if (font === 'large') root.dataset.font = 'large';
     const tier = localStorage.getItem('terminal-font-tier');
-    if (tier === 'sm' || tier === 'md' || tier === 'lg' || tier === 'xl') root.dataset.fontTier = tier;
+    if (tier === 'sm' || tier === 'md' || tier === 'lg' || tier === 'xl' || tier === 'xxl') root.dataset.fontTier = tier;
     const serif = localStorage.getItem('terminal-serif');
     if (serif === '1' || serif === 'on') root.dataset.serif = '1';
     const wide = localStorage.getItem('terminal-wide');

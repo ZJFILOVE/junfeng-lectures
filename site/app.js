@@ -5,17 +5,17 @@ import {
   toggleDocDone,
   markDocDone,
   getCourseCompletion,
-} from './modules/reading-progress.js?v=fe9d0554';
-import { createLightboxController } from './modules/lightbox-panzoom.js?v=fe9d0554';
-import { enhanceAsciiMindMaps } from './modules/mindmap-enhancer.js?v=fe9d0554';
+} from './modules/reading-progress.js?v=7d5f63e3';
+import { createLightboxController } from './modules/lightbox-panzoom.js?v=7d5f63e3';
+import { enhanceAsciiMindMaps } from './modules/mindmap-enhancer.js?v=7d5f63e3';
 import {
   extractExercisesFromProse,
   createInlineExerciseDeck,
   injectProseExerciseEntry,
   exIcon,
-} from './modules/exercise-mode.js?v=fe9d0554';
+} from './modules/exercise-mode.js?v=7d5f63e3';
 
-const ASSET_VER = 'fe9d0554';
+const ASSET_VER = '7d5f63e3';
 let audioStudioPromise = null;
 let audioStudioMod = null;
 let meridianExtrasMod = null;
@@ -2114,7 +2114,7 @@ async function renderReader(docId, version, routeOpts = {}) {
     fontBtn.dataset.boundBy = 'app';
     const syncFontBtn = () => {
       const idx = getFontTierIdx();
-      fontBtn.textContent = `A${['-', '', '+', '++'][idx] || '+'}`;
+      fontBtn.textContent = `A${['-', '', '+', '++', '+++'][idx] || '+'}`;
       fontBtn.classList.toggle('active', idx > 1);
     };
     syncFontBtn();
@@ -2673,7 +2673,7 @@ async function renderReader(docId, version, routeOpts = {}) {
   }
 }
 
-const FONT_TIERS = ['sm', 'md', 'lg', 'xl'];
+const FONT_TIERS = ['sm', 'md', 'lg', 'xl', 'xxl'];
 function getFontTierIdx() {
   const cur = document.documentElement.dataset.fontTier;
   const idx = FONT_TIERS.indexOf(cur);

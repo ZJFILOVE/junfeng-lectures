@@ -698,7 +698,7 @@
   }
 
   // 6. Enhanced Reader Toolbar + Global Wide/Serif State Sync
-  const TIERS = ['sm', 'md', 'lg', 'xl'];
+  const TIERS = ['sm', 'md', 'lg', 'xl', 'xxl'];
   function getTierIdx() {
     const cur = document.documentElement.dataset.fontTier;
     const i = TIERS.indexOf(cur);
@@ -788,6 +788,17 @@
     } else if (e.key === 'terminal-serif') {
       const nextSerif = e.newValue === '1' || e.newValue === 'on';
       if (nextSerif !== isSerifMode()) setSerifMode(nextSerif, false);
+    } else if (e.key === 'terminal-font-tier') {
+      if (e.newValue && TIERS.includes(e.newValue)) {
+        document.documentElement.dataset.fontTier = e.newValue;
+        document.querySelectorAll('.reader-tools, .reader-controls').forEach(tools => {
+          const i = getTierIdx();
+          const dec = tools.querySelector('.fx-tool-btn[title="缩小字号"]');
+          const inc = tools.querySelector('.fx-tool-btn[title="放大字号"]');
+          if (dec) dec.disabled = i === 0;
+          if (inc) inc.disabled = i === TIERS.length - 1;
+        });
+      }
     }
   });
 

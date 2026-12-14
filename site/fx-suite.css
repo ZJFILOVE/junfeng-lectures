@@ -391,7 +391,18 @@ body.is-cmd-open .caret {
 :root[data-font-tier='sm'] .prose { font-size: 14px !important; }
 :root[data-font-tier='md'] .prose { font-size: 16px !important; }
 :root[data-font-tier='lg'] .prose { font-size: 18px !important; }
-:root[data-font-tier='xl'] .prose { font-size: 20px !important; }
+:root[data-font-tier='xl'] .prose { font-size: 20px !important; line-height: 1.82; }
+:root[data-font-tier='xxl'] .prose { font-size: 24px !important; line-height: 1.82; }
+:root[data-font-tier='xl'] .prose h2,
+:root[data-font-tier='xxl'] .prose h2 { font-size: 1.3em !important; }
+:root[data-font-tier='xl'] .prose h3,
+:root[data-font-tier='xxl'] .prose h3 { font-size: 1.12em !important; }
+:root[data-font-tier='xl'] .prose h4,
+:root[data-font-tier='xxl'] .prose h4 { font-size: 1.04em !important; }
+:root[data-font-tier='xl'] .prose blockquote,
+:root[data-font-tier='xxl'] .prose blockquote { font-size: 0.94em !important; }
+:root[data-font-tier='xl'] .prose table,
+:root[data-font-tier='xxl'] .prose table { font-size: 0.88em !important; }
 
 /* Unified Serif mode */
 :root[data-serif='1'] .prose,

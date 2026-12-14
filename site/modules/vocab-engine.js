@@ -1,8 +1,8 @@
 // Level-Calibrated Vocabulary Highlighting + Synced Chinese Engine
-import { openWordCardDrawer, toggleWordPodcast, wordAudioRelPath } from './word-card-drawer.js?v=fe9d0554';
+import { openWordCardDrawer, toggleWordPodcast, wordAudioRelPath } from './word-card-drawer.js?v=7d5f63e3';
 
 export const VOCAB_STORAGE_KEY = 'eng-studio-vocab';
-const VOCAB_ASSET_VER = 'fe9d0554';
+const VOCAB_ASSET_VER = '7d5f63e3';
 
 function escHtml(v) {
   return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

@@ -8,7 +8,7 @@ import {
   speakerRoleZh,
   speakerClass,
   getAvatarUrl,
-} from './modules/cast-data.js?v=f15f999a';
+} from './modules/cast-data.js?v=fe9d0554';
 import {
   VOCAB_STORAGE_KEY,
   buildWordRevealHtml,
@@ -18,12 +18,12 @@ import {
   hideVocabTip,
   bindVocabInteractions,
   applyProseVocabHighlights,
-} from './modules/vocab-engine.js?v=f15f999a';
+} from './modules/vocab-engine.js?v=fe9d0554';
 import {
   openWordCardDrawer,
   wordAudioRelPath,
   wordKey,
-} from './modules/word-card-drawer.js?v=f15f999a';
+} from './modules/word-card-drawer.js?v=fe9d0554';
 
 export { loadChapterVocab, applyProseVocabHighlights };
 
@@ -608,7 +608,7 @@ const engine = {
 
 engine.audio.preload = 'none';
 
-const SCENE_ASSET_VER = 'f15f999a';
+const SCENE_ASSET_VER = 'fe9d0554';
 const scenesManifestCache = new Map();
 const sceneImgLoaded = new Set();
 const sceneImgPromises = new Map();

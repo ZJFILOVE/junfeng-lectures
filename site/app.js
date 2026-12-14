@@ -5,17 +5,17 @@ import {
   toggleDocDone,
   markDocDone,
   getCourseCompletion,
-} from './modules/reading-progress.js?v=f15f999a';
-import { createLightboxController } from './modules/lightbox-panzoom.js?v=f15f999a';
-import { enhanceAsciiMindMaps } from './modules/mindmap-enhancer.js?v=f15f999a';
+} from './modules/reading-progress.js?v=fe9d0554';
+import { createLightboxController } from './modules/lightbox-panzoom.js?v=fe9d0554';
+import { enhanceAsciiMindMaps } from './modules/mindmap-enhancer.js?v=fe9d0554';
 import {
   extractExercisesFromProse,
   createInlineExerciseDeck,
   injectProseExerciseEntry,
   exIcon,
-} from './modules/exercise-mode.js?v=f15f999a';
+} from './modules/exercise-mode.js?v=fe9d0554';
 
-const ASSET_VER = 'f15f999a';
+const ASSET_VER = 'fe9d0554';
 let audioStudioPromise = null;
 let audioStudioMod = null;
 let meridianExtrasMod = null;

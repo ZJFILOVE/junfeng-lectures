@@ -73,9 +73,9 @@
   --sand: #f5a524;
   --overlay: rgba(11, 11, 12, 0.56);
 
-  --mono: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  --sans: 'Geist', 'PingFang SC', 'HarmonyOS Sans SC', 'Noto Sans CJK SC', 'Noto Sans SC', 'Microsoft YaHei UI', system-ui, sans-serif;
-  --serif: 'Geist', 'Noto Serif CJK SC', 'Source Han Serif SC', 'Noto Serif SC', 'Songti SC', 'STSong', 'SimSun', Georgia, serif;
+  --mono: 'LXGW WenKai Mono GB Screen', 'LXGW WenKai GB Screen', 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --sans: 'LXGW WenKai GB Screen', 'LXGW WenKai Screen', 'Geist', 'PingFang SC', 'HarmonyOS Sans SC', 'Noto Sans CJK SC', 'Microsoft YaHei UI', system-ui, sans-serif;
+  --serif: 'LXGW WenKai GB Screen', 'LXGW WenKai Screen', 'Noto Serif CJK SC', 'Source Han Serif SC', 'Songti SC', Georgia, serif;
 
   --topbar-h: 64px;
   --sidebar-w: 268px;

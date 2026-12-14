@@ -100,9 +100,10 @@ body.is-focus-mode .fx-bg-slide.is-active {
 .panel,
 .empty-box,
 .empty {
-  background: rgba(21, 19, 15, 0.82) !important;
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  background: var(--surface) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: none !important;
 }
 :root[data-theme='light'] .card,
 :root[data-theme='light'] .course-card,
@@ -114,7 +115,7 @@ body.is-focus-mode .fx-bg-slide.is-active {
 :root[data-theme='light'] .panel,
 :root[data-theme='light'] .empty-box,
 :root[data-theme='light'] .empty {
-  background: rgba(238, 233, 221, 0.88) !important;
+  background: var(--surface) !important;
 }
 
 /* Flatten .reader & .cv-sheet: no outer box-wrapping-box or card shadow */
@@ -183,14 +184,13 @@ body.is-focus-mode .fx-bg-slide.is-active {
   }
 }
 
-/* 2. Clean card hover without spotlight radial gradient or shadow */
+/* 2. Clean card hover without layout jump, gradient, or shadow */
 .card, .course-card, .archive-row, .pager-card, .chapter-row {
   position: relative;
   overflow: hidden;
 }
 .card:hover, .course-card:hover {
-  transform: translateY(-2px) !important;
-  border-color: rgba(245, 165, 36, 0.5) !important;
+  border-color: var(--amber-dim) !important;
   box-shadow: none !important;
 }
 
@@ -505,14 +505,12 @@ body.is-focus-mode .reader {
 .fx-pomo-pill-row {
   display: inline-flex;
   align-items: center;
-  height: 40px;
-  padding: 0 8px 0 12px;
-  gap: 8px;
-  border-radius: 20px;
+  height: 44px;
+  padding: 0 12px 0 16px;
+  gap: 10px;
+  border-radius: 22px;
   border: 1px solid var(--line);
-  background: var(--bg-bar);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  background: var(--surface);
   color: var(--muted);
   font-size: 14px;
 }
@@ -557,14 +555,15 @@ body.is-focus-mode .reader {
   display: none !important;
 }
 .fx-pomo-popover {
-  width: min(320px, calc(100vw - 32px));
-  padding: 20px;
+  width: min(336px, calc(100vw - 32px));
+  padding: 28px;
   border: 1px solid var(--line);
   border-radius: var(--r-md);
   background: var(--surface);
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 20px;
+  transform-origin: bottom right;
 }
 .fx-pomo-head {
   display: flex;
@@ -684,19 +683,23 @@ body.is-focus-mode .reader {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .fx-bg-slide { animation: none; transition: none; }
-  .fx-reveal { opacity: 1; transform: none; transition: none; }
+  .fx-bg-slide { animation: none !important; transition: opacity 150ms ease !important; }
+  .fx-reveal { opacity: 1; transform: none !important; transition: opacity 150ms ease !important; }
   .editorial-hero > *,
   .atlas-hero > *,
   .course-hero > *,
   .page-heading > *,
   .fx-swap-in {
     animation: none !important;
+    transform: none !important;
   }
   .caret { animation: none !important; opacity: 0.85; }
   .fx-tab-indicator,
-  .fx-pill-indicator { transition: none !important; }
-  .fx-acc-grid { transition: none; }
+  .fx-pill-indicator,
+  .zjf-pill-indicator {
+    transition: opacity 150ms ease !important;
+  }
+  .fx-acc-grid { transition: opacity 150ms ease !important; }
   .fx-tool-btn:active,
   .cmd-trigger-top:active,
   .date-pill-btn:active,
@@ -711,58 +714,148 @@ body.is-focus-mode .reader {
   }
 }
 
+/* =========================================================================
+   ZjfMotion: Continuity Animation Primitives & Apple Minimalist Overrides
+   ========================================================================= */
+.zjf-no-anim *,
+.zjf-no-anim *::before,
+.zjf-no-anim *::after {
+  transition: none !important;
+  animation: none !important;
+}
 
-/* Lectures sliding tab & filter indicators */
+/* Mode g: Shared Sliding Pill / Tab Indicator */
+.zjf-pill-host,
 .has-fx-tab-ind,
 .has-fx-pill-ind {
   position: relative;
 }
-.has-fx-tab-ind .shelf-filter.active,
-.has-fx-tab-ind .track-tab.active {
-  border-bottom-color: transparent !important;
-}
-.has-fx-tab-ind .tab.active::after {
-  opacity: 0 !important;
-}
-.fx-tab-indicator {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  height: 2px;
-  border-radius: 0;
-  background: var(--amber);
-  pointer-events: none;
-  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), width 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 140ms ease;
-}
-.fx-pill-indicator {
-  position: absolute;
-  top: 0;
-  left: 0;
-  border-radius: var(--r-sm);
-  border: 1px solid var(--amber);
-  background: var(--amber-soft);
-  pointer-events: none;
-  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), width 220ms cubic-bezier(0.22, 1, 0.36, 1), height 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 140ms ease;
-}
-.has-fx-pill-ind > :not(.fx-pill-indicator) {
+.zjf-pill-host > :not(.zjf-pill-indicator):not(.fx-pill-indicator):not(.fx-tab-indicator),
+.has-fx-pill-ind > :not(.zjf-pill-indicator):not(.fx-pill-indicator) {
   position: relative;
   z-index: 1;
 }
-.has-fx-pill-ind .filter-pill.active,
-.has-fx-pill-ind .tag-chip.active,
-.has-fx-pill-ind .br-lang-pill.active,
-.has-fx-pill-ind .fc-mode-pill.is-active {
-  background: transparent !important;
+.zjf-pill-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--amber-dim);
+  background: var(--amber-soft);
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+  transform-origin: center center;
+  will-change: transform, opacity;
+}
+.zjf-pill-host.is-underline .zjf-pill-indicator {
+  border: 0;
+  border-radius: 2px;
+  background: var(--amber);
+}
+.zjf-pill-host.is-round .zjf-pill-indicator {
+  border-radius: 999px;
+}
+.zjf-pill-host.is-nav .zjf-pill-indicator {
+  border-color: transparent;
+  background: var(--amber-soft);
+}
+.zjf-pill-host .active,
+.zjf-pill-host .is-active {
   border-color: transparent !important;
 }
-@keyframes fxSwapIn {
-  from { opacity: 0.45; transform: translateY(4px); }
-  to { opacity: 1; transform: translateY(0); }
+.zjf-pill-host:not(.is-underline) .active,
+.zjf-pill-host:not(.is-underline) .is-active {
+  background: transparent !important;
 }
-.fx-swap-in {
-  animation: fxSwapIn 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+.zjf-pill-host.is-underline .active,
+.zjf-pill-host.is-underline .is-active {
+  border-bottom-color: transparent !important;
 }
-@media (prefers-reduced-motion: reduce) {
-  .fx-swap-in { animation: none !important; }
-  .fx-tab-indicator, .fx-pill-indicator { transition: none !important; }
+.zjf-pill-host.is-underline .tab.active::after {
+  opacity: 0 !important;
+}
+
+/* Mode a: Scroll-collapsed centered title inside topbar */
+.topbar {
+  position: sticky;
+}
+.zjf-topbar-title {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%) translateY(6px) scale(1.04);
+  max-width: min(44vw, 460px);
+  font-family: var(--sans);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink-strong);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 2;
+  transition: opacity 220ms cubic-bezier(.32, .72, 0, 1), transform 220ms cubic-bezier(.32, .72, 0, 1);
+}
+.zjf-topbar-title.is-shown {
+  opacity: 1;
+  transform: translate(-50%, -50%) translateY(0) scale(1);
+}
+@media (max-width: 1023px) {
+  .zjf-topbar-title {
+    max-width: calc(100vw - 180px);
+    font-size: 13.5px;
+  }
+}
+
+/* Mode c: Underlying page scale(0.94) + 30% dim on mobile full-sheet expansion */
+.zjf-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 235;
+  background: rgba(0, 0, 0, 0.30);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 320ms cubic-bezier(.32, .72, 0, 1);
+}
+.zjf-sheet-backdrop.is-open {
+  opacity: 1;
+  pointer-events: auto;
+}
+@media (max-width: 1023px) {
+  .layout,
+  .topbar {
+    transition: transform 480ms cubic-bezier(.32, .72, 0, 1);
+    transform-origin: center top;
+  }
+  body.zjf-bg-scaled .layout {
+    transform: scale(0.94);
+    border-radius: var(--r-lg);
+    overflow: hidden;
+  }
+}
+
+/* Opaque surfaces for drawers, modals, and sheets (no text bleed-through) */
+.cmd-dialog,
+.sidebar,
+.wc-drawer,
+.queue-drawer,
+.fx-pomo-popover {
+  background: var(--surface) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: none !important;
+}
+.topbar {
+  background: var(--bg) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+@media (max-width: 1023px) {
+  .sidebar {
+    background: var(--bg) !important;
+  }
 }

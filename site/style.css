@@ -58,28 +58,28 @@
 /* Terminal-Style Docs Site — Design System */
 :root {
   color-scheme: dark;
-  --bg: #0d0c0a;
-  --bg-bar: rgba(13, 12, 10, 0.91);
-  --surface: #15130f;
-  --surface2: #1c1a15;
-  --line: #2a261f;
-  --ink: #cfcac0;
-  --ink-strong: #f2efe9;
-  --muted: #8e887d;
-  --dim: #8e887d;
+  --bg: #0b0b0c;
+  --bg-bar: #0b0b0c;
+  --surface: #161618;
+  --surface2: #1f1f22;
+  --line: #2c2c30;
+  --ink: #c7c7cc;
+  --ink-strong: #f5f5f7;
+  --muted: #8e8e93;
+  --dim: #6e6e73;
   --amber: #f5a524;
-  --amber-dim: rgba(245, 165, 36, 0.6);
-  --amber-soft: rgba(245, 165, 36, 0.08);
+  --amber-dim: rgba(245, 165, 36, 0.58);
+  --amber-soft: rgba(245, 165, 36, 0.10);
   --sand: #f5a524;
-  --overlay: rgba(13, 12, 10, 0.6);
+  --overlay: rgba(11, 11, 12, 0.56);
 
   --mono: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --sans: 'Geist', 'PingFang SC', 'HarmonyOS Sans SC', 'Noto Sans CJK SC', 'Noto Sans SC', 'Microsoft YaHei UI', system-ui, sans-serif;
   --serif: 'Geist', 'Noto Serif CJK SC', 'Source Han Serif SC', 'Noto Serif SC', 'Songti SC', 'STSong', 'SimSun', Georgia, serif;
 
-  --topbar-h: 56px;
-  --sidebar-w: 260px;
-  --outline-w: 220px;
+  --topbar-h: 64px;
+  --sidebar-w: 268px;
+  --outline-w: 224px;
   --content-max: 760px;
   --reader-size: 16px;
   --reader-font: var(--sans);
@@ -93,20 +93,20 @@
 
 :root[data-theme='light'] {
   color-scheme: light;
-  --bg: #f6f3eb;
-  --bg-bar: rgba(246, 243, 235, 0.93);
-  --surface: #eee9dd;
-  --surface2: #e5dfd0;
-  --line: #d2c9b6;
-  --ink: #181818;
-  --ink-strong: #181818;
-  --muted: #6A6A6A;
-  --dim: #6A6A6A;
+  --bg: #fbfbfd;
+  --bg-bar: #fbfbfd;
+  --surface: #f5f5f7;
+  --surface2: #ebebef;
+  --line: #d2d2d7;
+  --ink: #424245;
+  --ink-strong: #1d1d1f;
+  --muted: #6e6e73;
+  --dim: #86868b;
   --amber: #b86a00;
-  --amber-dim: rgba(184, 106, 0, 0.6);
-  --amber-soft: rgba(184, 106, 0, 0.08);
+  --amber-dim: rgba(184, 106, 0, 0.55);
+  --amber-soft: rgba(184, 106, 0, 0.09);
   --sand: #b86a00;
-  --overlay: rgba(27, 24, 20, 0.45);
+  --overlay: rgba(29, 29, 31, 0.36);
 }
 
 :root[data-font='large'] {
@@ -2120,13 +2120,31 @@ main:focus { outline: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .caret, .aurora, .deep-field-bg, .timer-dot { animation: none; }
-  .page-enter, .course-card, .chapter-row { animation: none; opacity: 1; transform: none; }
+  .caret, .aurora, .deep-field-bg, .timer-dot { animation: none !important; }
+  .page-enter, .course-card, .chapter-row { animation: none !important; opacity: 1; transform: none !important; }
   *, *::before, *::after {
-    transition-duration: 0ms !important;
+    transition-property: opacity, color, background-color, border-color !important;
+    transition-duration: 150ms !important;
     animation-duration: 0ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* Apple Minimalist: Typography Hierarchy & 1.5x Whitespace */
+main { padding: 72px 72px 96px; }
+h1, h2, h3, .course-card h3, .reader h1 { color: var(--ink-strong); font-weight: 700; }
+.prose, .course-card p, .chapter-row-sub { color: var(--ink); font-weight: 400; }
+.course-grid { gap: 28px; }
+.course-card { padding: 30px 32px; gap: 12px; }
+.chapter-row { padding: 24px 24px; gap: 20px; }
+.cmd-head { padding: 20px 28px; }
+.cmd-list { padding: 16px; }
+.cmd-item { padding: 14px 18px; }
+.cmd-foot { padding: 16px 28px; }
+@media (max-width: 1023px) {
+  main { padding: 36px 24px 80px; }
+  .course-card { padding: 22px 22px; }
+  .chapter-row { padding: 20px 18px; }
 }
 
 /* === Unified JWST Deep-Field Backdrop + VibeFather Motion + Reading Timer === */

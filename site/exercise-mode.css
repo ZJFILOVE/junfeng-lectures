@@ -784,6 +784,7 @@ body.is-reader-page .reader.is-qa-wide {
 
 @media (prefers-reduced-motion: reduce) {
   .ex-deck-stage {
-    animation: none;
+    animation: none !important;
+    transition: opacity 150ms ease !important;
   }
 }

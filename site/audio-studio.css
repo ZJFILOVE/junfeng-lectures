@@ -2835,12 +2835,13 @@ button.eng-audio-chip:hover {
   .avg-char-card.is-dimmed,
   .avg-char-card.is-examiner.is-speaking {
     transform: none !important;
-    transition: opacity 0ms, border-color 0ms !important;
+    transition: opacity 150ms ease, border-color 150ms ease !important;
   }
   .eq-bars { display: none !important; }
   .eq-static-icon { display: inline-flex !important; }
-  .queue-drawer, .queue-scrim, .lyric-line, .lyric-body {
-    transition-duration: 0ms !important;
+  .queue-drawer, .queue-scrim, .lyric-line, .lyric-body, .wc-drawer, .wc-backdrop {
+    transition: opacity 150ms ease !important;
+    transform: none !important;
   }
 }
 
@@ -5538,5 +5539,187 @@ body.has-mini-player .reading-timer {
   body.has-mini-player .reading-timer {
     right: 16px;
     bottom: calc(260px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* =========================================================================
+   Mode c: Expandable Opaque Full-Player Sheet (.pmini-sheet)
+   ========================================================================= */
+.pmini-left-hit {
+  cursor: pointer;
+}
+.pmini-expand-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--line);
+  background: var(--surface2);
+  color: var(--muted);
+  flex-shrink: 0;
+}
+.pmini-expand-btn:hover {
+  border-color: var(--amber);
+  color: var(--amber);
+}
+.pmini-sheet-backdrop[hidden] { display: none !important; }
+.pmini-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 255;
+  background: rgba(0, 0, 0, 0.30);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 24px 16px 0;
+}
+@media (min-width: 1024px) {
+  .pmini-sheet-backdrop {
+    align-items: center;
+    padding: 32px;
+  }
+}
+.pmini-sheet {
+  width: min(520px, 100%);
+  max-height: 88dvh;
+  overflow-y: auto;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg) var(--r-lg) 0 0;
+  padding: 28px 32px calc(32px + env(safe-area-inset-bottom, 0px));
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  font-family: var(--mono);
+  box-shadow: none;
+  touch-action: pan-y;
+}
+@media (min-width: 1024px) {
+  .pmini-sheet {
+    border-radius: var(--r-lg);
+    padding: 36px 40px;
+  }
+}
+.pmini-sheet-grab {
+  width: 40px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--line);
+  margin: -8px auto 0;
+}
+@media (min-width: 1024px) {
+  .pmini-sheet-grab { display: none; }
+}
+.pmini-sheet-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.pmini-sheet-kicker {
+  font-size: 13px;
+  color: var(--muted);
+}
+.pmini-sheet-close {
+  width: 34px;
+  height: 34px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--line);
+  background: var(--surface2);
+  color: var(--muted);
+  display: inline-grid;
+  place-items: center;
+}
+.pmini-sheet-close:hover {
+  border-color: var(--amber);
+  color: var(--ink-strong);
+}
+.pmini-sheet-hero {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+}
+.pmini-sheet-vinyl {
+  width: 96px;
+  height: 96px;
+  flex-shrink: 0;
+}
+.pmini-sheet-vinyl svg {
+  width: 96px;
+  height: 96px;
+}
+.pmini-sheet-meta {
+  min-width: 0;
+  flex: 1;
+}
+.pmini-sheet-title {
+  margin: 0 0 8px;
+  font-family: var(--sans);
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--ink-strong);
+  line-height: 1.3;
+}
+.pmini-sheet-sub {
+  font-size: 14px;
+  color: var(--muted);
+}
+.pmini-sheet-scrubber {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.pmini-sheet-times {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.pmini-sheet-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+}
+.pmini-sheet-play {
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  border: 1px solid var(--amber);
+  background: var(--amber);
+  color: var(--bg);
+  display: inline-grid;
+  place-items: center;
+}
+.pmini-sheet-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.pmini-sheet-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--amber-dim);
+  background: var(--amber-soft);
+  color: var(--amber);
+  font-size: 14px;
+  font-weight: 500;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pmini-sheet-backdrop,
+  .pmini-sheet {
+    transition: opacity 150ms ease !important;
+    transform: none !important;
   }
 }

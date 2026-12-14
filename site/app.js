@@ -5,17 +5,17 @@ import {
   toggleDocDone,
   markDocDone,
   getCourseCompletion,
-} from './modules/reading-progress.js?v=d6a0ee0b';
-import { createLightboxController } from './modules/lightbox-panzoom.js?v=d6a0ee0b';
-import { enhanceAsciiMindMaps } from './modules/mindmap-enhancer.js?v=d6a0ee0b';
+} from './modules/reading-progress.js?v=e452d6ee';
+import { createLightboxController } from './modules/lightbox-panzoom.js?v=e452d6ee';
+import { enhanceAsciiMindMaps } from './modules/mindmap-enhancer.js?v=e452d6ee';
 import {
   extractExercisesFromProse,
   createInlineExerciseDeck,
   injectProseExerciseEntry,
   exIcon,
-} from './modules/exercise-mode.js?v=d6a0ee0b';
+} from './modules/exercise-mode.js?v=e452d6ee';
 
-const ASSET_VER = 'd6a0ee0b';
+const ASSET_VER = 'e452d6ee';
 let audioStudioPromise = null;
 let audioStudioMod = null;
 let meridianExtrasMod = null;
@@ -628,12 +628,17 @@ const drawerBackdrop = $('#drawer-backdrop');
 const drawerToggle = $('#drawer-toggle');
 const drawerClose = $('#drawer-close');
 
+let drawerReturnFocus = null;
+let drawerCtrl = null;
 function openDrawer() {
+  drawerReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : drawerToggle;
   sidebar.classList.add('is-open');
   drawerBackdrop.hidden = false;
   requestAnimationFrame(() => drawerBackdrop.classList.add('is-open'));
   drawerToggle?.setAttribute('aria-expanded', 'true');
   document.body.style.overflow = 'hidden';
+  drawerCtrl?.onAfterOpen?.(drawerToggle);
+  (drawerClose || sidebar.querySelector('a, button'))?.focus?.({ preventScroll: true });
 }
 function closeDrawer() {
   sidebar.classList.remove('is-open');
@@ -642,11 +647,38 @@ function closeDrawer() {
   document.body.style.overflow = '';
   setTimeout(() => {
     if (!sidebar.classList.contains('is-open')) drawerBackdrop.hidden = true;
-  }, 200);
+  }, 260);
+  const ret = drawerReturnFocus;
+  drawerReturnFocus = null;
+  if (ret?.isConnected) ret.focus({ preventScroll: true });
 }
 if (drawerToggle) drawerToggle.onclick = () => (sidebar.classList.contains('is-open') ? closeDrawer() : openDrawer());
 if (drawerClose) drawerClose.onclick = closeDrawer;
 if (drawerBackdrop) drawerBackdrop.onclick = closeDrawer;
+if (sidebar) {
+  const bindLectDrawer = () => {
+    drawerCtrl = window.ZjfMotion?.bindGestureDrawer?.({
+      drawerEl: sidebar,
+      backdropEl: drawerBackdrop,
+      edge: 'left',
+      isOpenFn: () => sidebar.classList.contains('is-open'),
+      closeFn: closeDrawer,
+      staggerSelector: '.nav-item',
+    }) || null;
+  };
+  if (window.ZjfMotion) bindLectDrawer();
+  else window.addEventListener('zjf:motion-ready', bindLectDrawer, { once: true });
+}
+
+// Mode a/b: Capture card/row navigation source for shared-element FLIP
+document.addEventListener('click', e => {
+  const src = e.target?.closest?.('.course-card, .chapter-row-main, .chapter-row, .search-row, .back-link');
+  if (!src) return;
+  const href = src.getAttribute('href') || src.closest('a')?.getAttribute('href') || '';
+  const targetId = href.replace(/^#(?:course|read|subject)\//, '');
+  const titleEl = src.querySelector('h3, h2, .search-row-title') || src;
+  window.ZjfMotion?.captureNavSource?.(src, titleEl, targetId);
+}, { capture: true, passive: true });
 
 // Mobile TOC Sheet controls
 const mobileReaderBar = $('#mobile-reader-bar');
@@ -844,13 +876,19 @@ function openCmd(opts = {}) {
     ? opts.targetPane
     : (splitState.active ? splitState.activePane : null);
   cmdCourseId = null;
-  cmdModal.hidden = false;
-  cmdModal.classList.remove('is-closing');
   cmdInput.value = '';
   syncCmdChrome();
   updateCmdResults('');
-  requestAnimationFrame(() => cmdModal.classList.add('is-open'));
-  cmdInput.focus();
+  const cmdDialog = cmdModal.querySelector('.cmd-dialog');
+  const trigEl = cmdReturnFocus?.offsetWidth ? cmdReturnFocus : $('#cmd-top-btn');
+  if (window.ZjfMotion && cmdDialog) {
+    window.ZjfMotion.openCmdPalette(cmdModal, cmdDialog, trigEl);
+  } else {
+    cmdModal.hidden = false;
+    cmdModal.classList.remove('is-closing');
+    requestAnimationFrame(() => cmdModal.classList.add('is-open'));
+  }
+  cmdInput.focus({ preventScroll: true });
   if (!fullCatalogLoaded.has(currentEdition)) {
     ensureAllSubjectsLoaded(currentEdition)
       .then(() => {
@@ -861,15 +899,20 @@ function openCmd(opts = {}) {
 }
 function closeCmd() {
   if (cmdModal.hidden) return;
-  cmdModal.classList.remove('is-open');
-  cmdModal.classList.add('is-closing');
-  const ret = cmdReturnFocus;
+  const ret = cmdReturnFocus || $('#cmd-top-btn');
   cmdReturnFocus = null;
-  setTimeout(() => {
-    cmdModal.hidden = true;
-    cmdModal.classList.remove('is-closing');
-    if (ret?.isConnected) ret.focus({ preventScroll: true });
-  }, 100);
+  const cmdDialog = cmdModal.querySelector('.cmd-dialog');
+  if (window.ZjfMotion && cmdDialog) {
+    window.ZjfMotion.closeCmdPalette(cmdModal, cmdDialog, ret);
+  } else {
+    cmdModal.classList.remove('is-open');
+    cmdModal.classList.add('is-closing');
+    setTimeout(() => {
+      cmdModal.hidden = true;
+      cmdModal.classList.remove('is-closing');
+      if (ret?.isConnected) ret.focus({ preventScroll: true });
+    }, 100);
+  }
 }
 function updateCmdResults(raw) {
   const q = raw.trim().toLocaleLowerCase();
@@ -989,25 +1032,33 @@ function updateCmdResults(raw) {
   cmdItems = hits;
   cmdSel = 0;
   cmdStatus.textContent = q ? `${hits.length} matches` : `${catalog.stats.courses} courses · ${catalog.stats.docs} lectures`;
-  cmdList.innerHTML = hits.length
-    ? hits.map((it, i) => {
-        const splitBtn = (curReadId && it.docId && it.docId !== curReadId)
-          ? `<button type="button" class="cmd-split-pill" data-split-doc="${esc(it.docId)}" title="与当前讲义左右分屏">${icon('layout')}分屏</button>`
-          : '';
-        if (splitBtn && it.href) {
-          return `<div class="cmd-item ${i === 0 ? 'selected' : ''}" role="option" data-idx="${i}">
-            <a class="cmd-item-main" href="${it.href}"><div class="cmd-item-title">${renderInlineTitle(it.title)}</div><div class="cmd-item-sub">${esc(it.sub)}</div></a>
-            <span class="cmd-item-right">${splitBtn}<span class="cmd-item-badge">${esc(it.type)}</span></span>
-          </div>`;
-        }
-        const tag = it.href ? 'a' : 'button';
-        const attrs = it.href ? `href="${it.href}"` : 'type="button"';
-        return `<${tag} class="cmd-item ${i === 0 ? 'selected' : ''}" ${attrs} data-idx="${i}">
-          <div style="min-width:0"><div class="cmd-item-title">${renderInlineTitle(it.title)}</div><div class="cmd-item-sub">${esc(it.sub)}</div></div>
-          <span class="cmd-item-right"><span class="cmd-item-badge">${esc(it.type)}</span></span>
-        </${tag}>`;
-      }).join('')
-    : `<div class="empty" style="padding:28px 16px;border:0;background:transparent"><p>No matches for "${esc(raw)}".</p></div>`;
+  const renderCmdHtml = () => {
+    cmdList.innerHTML = hits.length
+      ? hits.map((it, i) => {
+          const key = it.docId || it.courseId || it.href || it.title;
+          const splitBtn = (curReadId && it.docId && it.docId !== curReadId)
+            ? `<button type="button" class="cmd-split-pill" data-split-doc="${esc(it.docId)}" title="与当前讲义左右分屏">${icon('layout')}分屏</button>`
+            : '';
+          if (splitBtn && it.href) {
+            return `<div class="cmd-item ${i === 0 ? 'selected' : ''}" role="option" data-idx="${i}" data-cmd-key="${esc(key)}">
+              <a class="cmd-item-main" href="${it.href}"><div class="cmd-item-title">${renderInlineTitle(it.title)}</div><div class="cmd-item-sub">${esc(it.sub)}</div></a>
+              <span class="cmd-item-right">${splitBtn}<span class="cmd-item-badge">${esc(it.type)}</span></span>
+            </div>`;
+          }
+          const tag = it.href ? 'a' : 'button';
+          const attrs = it.href ? `href="${it.href}"` : 'type="button"';
+          return `<${tag} class="cmd-item ${i === 0 ? 'selected' : ''}" ${attrs} data-idx="${i}" data-cmd-key="${esc(key)}">
+            <div style="min-width:0"><div class="cmd-item-title">${renderInlineTitle(it.title)}</div><div class="cmd-item-sub">${esc(it.sub)}</div></div>
+            <span class="cmd-item-right"><span class="cmd-item-badge">${esc(it.type)}</span></span>
+          </${tag}>`;
+        }).join('')
+      : `<div class="empty" style="padding:28px 16px;border:0;background:transparent"><p>No matches for "${esc(raw)}".</p></div>`;
+  };
+  if (window.ZjfMotion && !cmdModal.hidden) {
+    window.ZjfMotion.flipFilterList(cmdList, renderCmdHtml);
+  } else {
+    renderCmdHtml();
+  }
 
   cmdList.querySelectorAll('.cmd-split-pill').forEach(btn => {
     btn.onclick = e => {
@@ -1448,7 +1499,13 @@ function renderOverview(subjectId = 'all') {
             <span class="search-row-min">${h.doc.minutes} min</span>
           </a>`).join('')}</div></section>`;
       }
-      container.innerHTML = html;
+      if (window.ZjfMotion && container.querySelector('.course-grid')) {
+        window.ZjfMotion.flipGridReorder(container.querySelector('.course-grid'), () => {
+          container.innerHTML = html;
+        });
+      } else {
+        container.innerHTML = html;
+      }
       setOutline('');
       return;
     }
@@ -1602,7 +1659,16 @@ async function renderCourse(courseId, activeTrackId) {
     </section>
   `;
   setOutline('');
-  replayMainFade();
+  const courseHero = $('.course-hero');
+  const courseBody = $('.chapter-list');
+  const usedNavFlip = window.ZjfMotion?.animateNavTarget?.({
+    containerEl: $('#main'),
+    headerEl: courseHero,
+    titleEl: courseHero?.querySelector('h1'),
+    bodyEl: courseBody,
+    targetId: course.id,
+  });
+  if (!usedNavFlip) replayMainFade();
 }
 
 function renderMarkdownWithMath(mdText) {
@@ -1829,6 +1895,7 @@ function enhanceProse(proseEl, { idPrefix = 'sec-', checkInlineKatexAlways = fal
     const gallery = imgs.map(im => ({
       src: im.src,
       alt: im.closest('figure')?.dataset.caption || im.alt || im.closest('figure')?.querySelector('figcaption')?.textContent || '',
+      sourceEl: im,
     }));
     lightboxCtrl.openGallery(gallery, idx);
   };
@@ -2571,14 +2638,29 @@ async function renderReader(docId, version, routeOpts = {}) {
     manageResumePill: true,
     autoDonePct: 0,
   });
+  let headerCleanup = null;
+  const readerH1 = document.querySelector('article.reader h1');
+  if (readerH1) {
+    const bindHdr = () => { headerCleanup = window.ZjfMotion?.bindScrollHeaderTitle?.(readerH1) || null; };
+    if (window.ZjfMotion) bindHdr();
+    else window.addEventListener('zjf:motion-ready', bindHdr, { once: true });
+  }
   scrollCleanup = () => {
     window.removeEventListener('scroll', onScroll);
     if (scrollRaf) { cancelAnimationFrame(scrollRaf); scrollRaf = 0; }
     if (tocIO) { tocIO.disconnect(); tocIO = null; }
     if (tmCleanup) tmCleanup();
+    if (headerCleanup) headerCleanup();
   };
   startReadingTimer(doc.minutes || 10);
-  replayMainFade();
+  const usedReaderFlip = window.ZjfMotion?.animateNavTarget?.({
+    containerEl: $('#main'),
+    headerEl: $('article.reader'),
+    titleEl: readerH1,
+    bodyEl: $('#prose'),
+    targetId: docId,
+  });
+  if (!usedReaderFlip) replayMainFade();
 
   if (nextDoc && nextDoc.file) {
     const idlePrefetch = typeof requestIdleCallback === 'function'

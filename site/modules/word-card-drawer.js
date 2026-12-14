@@ -5,7 +5,7 @@ const WC_ICONS = {
 };
 // Lazy-loaded 6D Deep Word Card Drawer + 3-Voice Dual-Host Word Podcast Player
 
-export const ASSET_VER = 'd6a0ee0b';
+export const ASSET_VER = 'e452d6ee';
 
 function escHtml(v) {
   return String(v ?? '').replace(/[&<>"']/g, c => ({
@@ -245,6 +245,11 @@ function toggleDrawerClip(btn, url, start, end) {
 // 6-Dimensional Deep Word Card Drawer UI
 // =========================================================================
 
+let drawerReturnFocus = null;
+let drawerTriggerEl = null;
+let drawerGestureCtrl = null;
+let drawerCloseToken = 0;
+
 function ensureDrawerShell() {
   if (drawerEl && document.body.contains(drawerEl)) return drawerEl;
   const wrap = document.createElement('div');
@@ -257,6 +262,15 @@ function ensureDrawerShell() {
     </aside>
   `;
   document.body.appendChild(wrap);
+  const aside = wrap.querySelector('.wc-drawer');
+  drawerGestureCtrl = window.ZjfMotion?.bindGestureDrawer?.({
+    drawerEl: aside,
+    backdropEl: wrap,
+    edge: 'right',
+    isOpenFn: () => drawerOpen,
+    closeFn: closeWordCardDrawer,
+    staggerSelector: '.wc-sec',
+  }) || null;
   wrap.addEventListener('click', ev => {
     if (ev.target === wrap) closeWordCardDrawer();
   });
@@ -270,15 +284,62 @@ function ensureDrawerShell() {
 }
 
 export function closeWordCardDrawer() {
-  if (!drawerEl) return;
+  if (!drawerEl || !drawerOpen) return;
+  const token = ++drawerCloseToken;
   drawerOpen = false;
-  drawerEl.hidden = true;
-  document.body.classList.remove('wc-modal-open');
   stopDrawerClip();
+  const ret = drawerReturnFocus;
+  const trig = drawerTriggerEl;
+  drawerReturnFocus = null;
+  drawerTriggerEl = null;
+
+  const finish = () => {
+    if (token !== drawerCloseToken) return;
+    drawerEl.hidden = true;
+    document.body.classList.remove('wc-modal-open');
+    if (ret && ret.isConnected) ret.focus({ preventScroll: true });
+  };
+
+  const M = window.ZjfMotion;
+  const aside = drawerEl.querySelector('.wc-drawer');
+  if (!M || !aside) { finish(); return; }
+  if (M.isReduced()) {
+    const a = M.animateElement(drawerEl, [{ opacity: 1 }, { opacity: 0 }], { duration: 150, easing: 'ease' });
+    if (a) a.finished.then(finish).catch(finish);
+    else finish();
+    return;
+  }
+  const d = Math.round(M.dur('drawer') * 0.85);
+  M.animateElement(drawerEl, [{ opacity: 1 }, { opacity: 0 }], { duration: d, easing: M.EASE_IO });
+  let anim = null;
+  if (!M.isMobile() && trig && trig.isConnected) {
+    const tr = trig.getBoundingClientRect();
+    const dr = aside.getBoundingClientRect();
+    const dx = Math.min(200, Math.max(-200, (tr.left + tr.width / 2) - (dr.left + dr.width / 2)));
+    const dy = Math.min(140, Math.max(-140, (tr.top + tr.height / 2) - (dr.top + dr.height / 2)));
+    anim = M.animateElement(aside, [
+      { transform: 'translate3d(0, 0, 0) scale(1)', opacity: 1 },
+      { transform: `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) scale(0.9)`, opacity: 0 },
+    ], { duration: d, easing: M.EASE_IO });
+  } else {
+    anim = M.animateElement(aside, [
+      { transform: 'translate3d(0, 0, 0)' },
+      { transform: 'translate3d(100%, 0, 0)' },
+    ], { duration: d, easing: M.EASE_IO });
+  }
+  if (anim) anim.finished.then(finish).catch(finish);
+  else finish();
 }
 
 export async function openWordCardDrawer(word, fallbackEntry = null, helpers = null) {
+  drawerCloseToken += 1;
+  const wasOpen = drawerOpen;
+  if (!wasOpen) {
+    drawerReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    drawerTriggerEl = drawerReturnFocus;
+  }
   const shell = ensureDrawerShell();
+  const aside = shell.querySelector('.wc-drawer');
   const inner = shell.querySelector('#wc-drawer-inner');
   const { cfg, joinBase } = resolveHelpers(helpers);
   const displayWord = fallbackEntry?.w || fallbackEntry?.en || word;
@@ -286,6 +347,23 @@ export async function openWordCardDrawer(word, fallbackEntry = null, helpers = n
   drawerOpen = true;
   shell.hidden = false;
   document.body.classList.add('wc-modal-open');
+  if (!wasOpen && window.ZjfMotion && aside) {
+    const M = window.ZjfMotion;
+    if (M.isReduced()) {
+      M.animateElement(shell, [{ opacity: 0 }, { opacity: 1 }], { duration: 150, easing: 'ease' });
+    } else {
+      const d = M.dur('drawer');
+      M.animateElement(shell, [{ opacity: 0 }, { opacity: 1 }], { duration: Math.round(d * 0.8), easing: M.EASE_IO });
+      if (M.isMobile()) {
+        M.animateElement(aside, [
+          { transform: 'translate3d(100%, 0, 0)' },
+          { transform: 'translate3d(0, 0, 0)' },
+        ], { duration: d, easing: M.EASE_IO });
+      } else {
+        drawerGestureCtrl?.onAfterOpen?.(drawerTriggerEl);
+      }
+    }
+  }
   inner.innerHTML = `
     <div class="wc-head">
       <div>
@@ -297,6 +375,7 @@ export async function openWordCardDrawer(word, fallbackEntry = null, helpers = n
     <div class="wc-loading">正在读取分片词卡数据…</div>
   `;
   inner.querySelector('#wc-close-btn')?.addEventListener('click', closeWordCardDrawer);
+  inner.querySelector('#wc-close-btn')?.focus({ preventScroll: true });
 
   let card = null;
   try {
@@ -423,6 +502,8 @@ export async function openWordCardDrawer(word, fallbackEntry = null, helpers = n
   `;
 
   inner.querySelector('#wc-close-btn')?.addEventListener('click', closeWordCardDrawer);
+  inner.querySelector('#wc-close-btn')?.focus({ preventScroll: true });
+  window.ZjfMotion?.staggerRevealChildren?.(inner, '.wc-sec', Math.round((window.ZjfMotion.dur('drawer') || 270) * 0.48));
   drawerPlayBtn = inner.querySelector('#wc-play-btn');
   drawerSeekEl = inner.querySelector('#wc-seek');
   drawerTimeEl = inner.querySelector('#wc-time');

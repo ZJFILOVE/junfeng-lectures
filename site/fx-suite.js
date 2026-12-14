@@ -1001,8 +1001,16 @@
 
     openBtn.onclick = () => {
       const nextOpen = pop.hidden;
-      pop.hidden = !nextOpen;
-      openBtn.setAttribute('aria-expanded', String(nextOpen));
+      if (nextOpen) {
+        pop.hidden = false;
+        openBtn.setAttribute('aria-expanded', 'true');
+        if (window.ZjfMotion) {
+          window.ZjfMotion.animatePopoverOpen(pop, openBtn, '.fx-pomo-modes, .fx-pomo-actions, .fx-pomo-sound-row');
+        }
+      } else {
+        pop.hidden = true;
+        openBtn.setAttribute('aria-expanded', 'false');
+      }
     };
     quickBtn.onclick = toggleRun;
     toggleBtn.onclick = toggleRun;
@@ -1105,7 +1113,669 @@
     renderDock();
   }
 
-  // 9. Micro-interactions: Cmd+K Caret Sync, Sliding Tab/Filter Indicators & View Swap
+  // 9. ZjfMotion: Unified Continuity Animation Engine + Sliding Indicators
+  const EASE_IO = 'cubic-bezier(.32, .72, 0, 1)';
+  const EASE_REORDER = 'ease-in-out';
+  const activeAnims = new WeakMap();
+  const prevIndicatorRects = new Map();
+  let lastInputKeyboard = false;
+  let lastKeyTime = 0;
+
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape' || e.key === 'k' || e.key === 'K' || e.key === '/' || e.key?.startsWith('Arrow') || e.key === 'Tab') {
+      lastInputKeyboard = true;
+      lastKeyTime = performance.now();
+    }
+  }, { capture: true, passive: true });
+  document.addEventListener('pointerdown', () => { lastInputKeyboard = false; }, { capture: true, passive: true });
+
+  const isMob = () => window.matchMedia('(max-width: 1023px)').matches;
+  const isRed = () => reducedMql.matches;
+  const isKb = () => lastInputKeyboard && (performance.now() - lastKeyTime < 600);
+
+  function getDur(kind, kbOverride = null) {
+    if (isRed()) return 150;
+    const m = isMob();
+    const kb = kbOverride === null ? isKb() : Boolean(kbOverride);
+    let base = 350;
+    if (kind === 'fullscreen') base = m ? 520 : 350;
+    else if (kind === 'drawer') base = m ? 400 : 270;
+    else if (kind === 'pill') base = m ? 420 : 280;
+    else if (kind === 'reorder') base = m ? 340 : 230;
+    return kb ? Math.max(180, Math.round(base * 0.72)) : base;
+  }
+
+  function runAnim(el, keyframes, opts) {
+    if (!el || typeof el.animate !== 'function') return null;
+    const prev = activeAnims.get(el);
+    if (prev) {
+      try {
+        if (typeof prev.commitStyles === 'function') prev.commitStyles();
+      } catch {}
+      try { prev.cancel(); } catch {}
+    }
+    try {
+      const a = el.animate(keyframes, { fill: 'none', ...opts });
+      activeAnims.set(el, a);
+      a.finished.then(() => {
+        if (activeAnims.get(el) === a) activeAnims.delete(el);
+      }).catch(() => {
+        if (activeAnims.get(el) === a) activeAnims.delete(el);
+      });
+      return a;
+    } catch {
+      return null;
+    }
+  }
+
+  function staggerRevealChildren(container, itemSelector, delayBase = 0) {
+    if (!container || !itemSelector) return;
+    const items = [...container.querySelectorAll(itemSelector)].slice(0, 12);
+    if (!items.length) return;
+    if (isRed()) {
+      items.forEach(it => runAnim(it, [{ opacity: 0 }, { opacity: 1 }], { duration: 150, easing: 'ease' }));
+      return;
+    }
+    items.forEach((it, idx) => {
+      it.style.opacity = '0';
+      const anim = runAnim(it, [
+        { opacity: 0, transform: 'translate3d(0, 6px, 0)' },
+        { opacity: 1, transform: 'translate3d(0, 0, 0)' },
+      ], {
+        duration: 210,
+        delay: delayBase + Math.min(idx, 10) * 25,
+        easing: EASE_IO,
+        fill: 'backwards',
+      });
+      if (anim) {
+        anim.finished.finally(() => { it.style.opacity = ''; });
+      } else {
+        it.style.opacity = '';
+      }
+    });
+  }
+
+  function animatePopoverOpen(popEl, triggerEl, childSelector = null) {
+    if (!popEl) return;
+    if (isRed()) {
+      runAnim(popEl, [{ opacity: 0 }, { opacity: 1 }], { duration: 150, easing: 'ease' });
+      return;
+    }
+    const trig = triggerEl?.getBoundingClientRect?.();
+    const end = popEl.getBoundingClientRect();
+    let dx = 0, dy = 12, sx = 0.88, sy = 0.84;
+    if (trig && end.width > 0 && end.height > 0) {
+      dx = (trig.left + trig.width / 2) - (end.left + end.width / 2);
+      dy = (trig.top + trig.height / 2) - (end.top + end.height / 2);
+      sx = Math.max(0.28, Math.min(0.95, trig.width / end.width));
+      sy = Math.max(0.22, Math.min(0.95, trig.height / end.height));
+    }
+    const d = getDur('drawer');
+    runAnim(popEl, [
+      { transform: `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`, opacity: 0.72 },
+      { transform: 'translate3d(0, 0, 0) scale(1, 1)', opacity: 1 },
+    ], { duration: d, easing: EASE_IO });
+    if (childSelector) {
+      staggerRevealChildren(popEl, childSelector, Math.round(d * 0.48));
+    }
+  }
+
+  // Mode d: Command / Search Palette
+  let cmdCloseToken = 0;
+  function openCmdPalette(modalEl, dialogEl, triggerEl, opts = {}) {
+    if (!modalEl || !dialogEl) return;
+    cmdCloseToken += 1;
+    const kb = opts.isKeyboard ?? isKb();
+    const trig = (triggerEl && triggerEl.getBoundingClientRect && triggerEl.offsetWidth > 0)
+      ? triggerEl.getBoundingClientRect()
+      : null;
+
+    modalEl.hidden = false;
+    modalEl.classList.remove('is-closing');
+    modalEl.classList.add('is-open');
+
+    if (isRed()) {
+      runAnim(modalEl, [{ opacity: 0 }, { opacity: 1 }], { duration: 150, easing: 'ease' });
+      runAnim(dialogEl, [{ opacity: 0 }, { opacity: 1 }], { duration: 150, easing: 'ease' });
+      return;
+    }
+
+    const end = dialogEl.getBoundingClientRect();
+    const d = getDur('drawer', kb);
+    runAnim(modalEl, [{ opacity: 0 }, { opacity: 1 }], { duration: Math.round(d * 0.8), easing: EASE_IO });
+
+    if (trig && end.width > 0 && end.height > 0) {
+      const dx = (trig.left + trig.width / 2) - (end.left + end.width / 2);
+      const dy = (trig.top + trig.height / 2) - (end.top + end.height / 2);
+      const sx = Math.max(0.26, Math.min(0.92, trig.width / end.width));
+      const sy = Math.max(0.14, Math.min(0.92, trig.height / end.height));
+      runAnim(dialogEl, [
+        { transform: `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`, opacity: 0.78 },
+        { transform: 'translate3d(0, 0, 0) scale(1, 1)', opacity: 1 },
+      ], { duration: d, easing: EASE_IO });
+    } else {
+      runAnim(dialogEl, [
+        { transform: 'translate3d(0, -18px, 0) scale(0.96)', opacity: 0.5 },
+        { transform: 'translate3d(0, 0, 0) scale(1)', opacity: 1 },
+      ], { duration: d, easing: EASE_IO });
+    }
+
+    const listEl = dialogEl.querySelector('.cmd-list');
+    const footEl = dialogEl.querySelector('.cmd-foot, .cmd-footer');
+    const delay = Math.round(d * 0.48);
+    if (listEl) staggerRevealChildren(listEl, '.cmd-item', delay);
+    if (footEl) {
+      runAnim(footEl, [
+        { opacity: 0, offset: 0 },
+        { opacity: 0, offset: 0.48 },
+        { opacity: 1, offset: 1 },
+      ], { duration: d, easing: EASE_IO });
+    }
+  }
+
+  function closeCmdPalette(modalEl, dialogEl, triggerEl, onDone) {
+    if (!modalEl || modalEl.hidden) return;
+    const token = ++cmdCloseToken;
+    modalEl.classList.remove('is-open');
+    modalEl.classList.add('is-closing');
+
+    const finish = () => {
+      if (token !== cmdCloseToken) return;
+      modalEl.hidden = true;
+      modalEl.classList.remove('is-closing');
+      if (typeof onDone === 'function') onDone();
+      if (triggerEl && triggerEl.isConnected && typeof triggerEl.focus === 'function') {
+        triggerEl.focus({ preventScroll: true });
+      }
+    };
+
+    if (isRed()) {
+      const a = runAnim(modalEl, [{ opacity: 1 }, { opacity: 0 }], { duration: 150, easing: 'ease' });
+      if (a) a.finished.then(finish).catch(finish);
+      else finish();
+      return;
+    }
+
+    const d = Math.round(getDur('drawer') * 0.85);
+    const trig = (triggerEl && triggerEl.getBoundingClientRect && triggerEl.offsetWidth > 0)
+      ? triggerEl.getBoundingClientRect()
+      : null;
+    const cur = dialogEl?.getBoundingClientRect?.();
+
+    runAnim(modalEl, [{ opacity: 1 }, { opacity: 0 }], { duration: d, easing: EASE_IO });
+    let anim = null;
+    if (dialogEl && trig && cur && cur.width > 0 && cur.height > 0) {
+      const dx = (trig.left + trig.width / 2) - (cur.left + cur.width / 2);
+      const dy = (trig.top + trig.height / 2) - (cur.top + cur.height / 2);
+      const sx = Math.max(0.26, Math.min(0.92, trig.width / cur.width));
+      const sy = Math.max(0.14, Math.min(0.92, trig.height / cur.height));
+      anim = runAnim(dialogEl, [
+        { transform: 'translate3d(0, 0, 0) scale(1, 1)', opacity: 1 },
+        { transform: `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`, opacity: 0.2 },
+      ], { duration: d, easing: EASE_IO });
+    } else if (dialogEl) {
+      anim = runAnim(dialogEl, [
+        { transform: 'translate3d(0, 0, 0) scale(1)', opacity: 1 },
+        { transform: 'translate3d(0, -14px, 0) scale(0.96)', opacity: 0 },
+      ], { duration: d, easing: EASE_IO });
+    }
+    if (anim) anim.finished.then(finish).catch(finish);
+    else finish();
+  }
+
+  function flipFilterList(listEl, renderFn, keyFn) {
+    if (!listEl) { renderFn(); return; }
+    const oldRects = new Map();
+    if (!isRed()) {
+      [...listEl.children].forEach((el, i) => {
+        const k = keyFn ? keyFn(el, i) : (el.dataset.cmdKey || el.getAttribute('href') || el.textContent?.slice(0, 40) || String(i));
+        if (k) oldRects.set(k, el.getBoundingClientRect());
+      });
+    }
+    renderFn();
+    if (isRed()) {
+      runAnim(listEl, [{ opacity: 0.45 }, { opacity: 1 }], { duration: 150, easing: 'ease' });
+      return;
+    }
+    let newCount = 0;
+    const d = getDur('reorder');
+    [...listEl.children].forEach((el, i) => {
+      const k = keyFn ? keyFn(el, i) : (el.dataset.cmdKey || el.getAttribute('href') || el.textContent?.slice(0, 40) || String(i));
+      const prev = k ? oldRects.get(k) : null;
+      if (prev) {
+        const next = el.getBoundingClientRect();
+        const dx = prev.left - next.left;
+        const dy = prev.top - next.top;
+        if (Math.abs(dx) > 1 || Math.abs(dy) > 1) {
+          runAnim(el, [
+            { transform: `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0)` },
+            { transform: 'translate3d(0, 0, 0)' },
+          ], { duration: d, easing: EASE_REORDER });
+        }
+      } else {
+        const delay = Math.min(newCount++, 8) * 25;
+        runAnim(el, [
+          { opacity: 0, transform: 'translate3d(0, 6px, 0)' },
+          { opacity: 1, transform: 'translate3d(0, 0, 0)' },
+        ], { duration: 190, delay, easing: EASE_IO, fill: 'backwards' });
+      }
+    });
+  }
+
+  // Modes a & b: Card / Row Navigation Shared-Element FLIP
+  let pendingNavSource = null;
+  function captureNavSource(cardOrRowEl, titleEl, targetId, extra = {}) {
+    if (!cardOrRowEl || !cardOrRowEl.getBoundingClientRect) return;
+    const tEl = titleEl || cardOrRowEl.querySelector('h2, h3, .card-title, .seg-title');
+    const rect = cardOrRowEl.getBoundingClientRect();
+    const tRect = tEl ? tEl.getBoundingClientRect() : null;
+    const tFs = tEl ? parseFloat(getComputedStyle(tEl).fontSize) || 18 : 18;
+    const metaEl = extra.metaEl || cardOrRowEl.querySelector('.badge, .chip, .chapter-number, time, .seg-ticker');
+    const mRect = metaEl ? metaEl.getBoundingClientRect() : null;
+    const sparkEl = extra.sparkEl || cardOrRowEl.querySelector('.jf-spark');
+    const sRect = sparkEl ? sparkEl.getBoundingClientRect() : null;
+    pendingNavSource = {
+      targetId: String(targetId || ''),
+      rect,
+      titleRect: tRect,
+      titleFontSize: tFs,
+      metaRect: mRect,
+      sparkRect: sRect,
+      ts: performance.now(),
+    };
+  }
+
+  function consumeNavSource(targetId = '') {
+    if (!pendingNavSource) return null;
+    const age = performance.now() - pendingNavSource.ts;
+    const src = pendingNavSource;
+    pendingNavSource = null;
+    if (age > 1500) return null;
+    if (targetId && src.targetId && !String(targetId).includes(src.targetId) && !String(src.targetId).includes(targetId)) {
+      return src;
+    }
+    return src;
+  }
+
+  function animateNavTarget(opts = {}) {
+    const { containerEl, headerEl, titleEl, bodyEl, targetId = '', metaEl = null, sparkEl = null } = opts;
+    const src = consumeNavSource(targetId);
+    if (isRed()) {
+      if (containerEl) runAnim(containerEl, [{ opacity: 0.35 }, { opacity: 1 }], { duration: 150, easing: 'ease' });
+      return false;
+    }
+    if (!src) return false;
+    const d = getDur('fullscreen');
+
+    if (headerEl && src.rect && headerEl.getBoundingClientRect) {
+      const dst = headerEl.getBoundingClientRect();
+      if (dst.width > 0 && dst.height > 0) {
+        const dx = (src.rect.left + src.rect.width / 2) - (dst.left + dst.width / 2);
+        const dy = (src.rect.top + src.rect.height / 2) - (dst.top + dst.height / 2);
+        const sx = Math.max(0.45, Math.min(1.4, src.rect.width / dst.width));
+        const sy = Math.max(0.4, Math.min(1.4, src.rect.height / dst.height));
+        headerEl.style.zIndex = '5';
+        const ha = runAnim(headerEl, [
+          { transform: `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`, opacity: 0.85 },
+          { transform: 'translate3d(0, 0, 0) scale(1, 1)', opacity: 1 },
+        ], { duration: d, easing: EASE_IO });
+        if (ha) ha.finished.finally(() => { headerEl.style.zIndex = ''; });
+      }
+    }
+
+    if (titleEl && src.titleRect && titleEl.getBoundingClientRect) {
+      const dstT = titleEl.getBoundingClientRect();
+      const dstFs = parseFloat(getComputedStyle(titleEl).fontSize) || 24;
+      const scale = Math.max(0.55, Math.min(1.2, src.titleFontSize / Math.max(12, dstFs)));
+      const dx = src.titleRect.left - dstT.left;
+      const dy = src.titleRect.top - dstT.top;
+      titleEl.style.transformOrigin = 'left top';
+      runAnim(titleEl, [
+        { transform: `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) scale(${scale.toFixed(3)})` },
+        { transform: 'translate3d(0, 0, 0) scale(1)' },
+      ], { duration: d, easing: EASE_IO });
+    }
+
+    if (metaEl && src.metaRect && metaEl.getBoundingClientRect) {
+      const dstM = metaEl.getBoundingClientRect();
+      const dx = src.metaRect.left - dstM.left;
+      const dy = src.metaRect.top - dstM.top;
+      runAnim(metaEl, [
+        { transform: `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0)` },
+        { transform: 'translate3d(0, 0, 0)' },
+      ], { duration: d, easing: EASE_IO });
+    }
+
+    if (sparkEl && src.sparkRect && sparkEl.getBoundingClientRect) {
+      const dstS = sparkEl.getBoundingClientRect();
+      if (dstS.width > 0 && dstS.height > 0) {
+        const dx = (src.sparkRect.left + src.sparkRect.width / 2) - (dstS.left + dstS.width / 2);
+        const dy = (src.sparkRect.top + src.sparkRect.height / 2) - (dstS.top + dstS.height / 2);
+        const sx = Math.max(0.15, Math.min(1.2, src.sparkRect.width / dstS.width));
+        const sy = Math.max(0.15, Math.min(1.2, src.sparkRect.height / dstS.height));
+        runAnim(sparkEl, [
+          { transform: `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})` },
+          { transform: 'translate3d(0, 0, 0) scale(1, 1)' },
+        ], { duration: d, easing: EASE_IO });
+      }
+    }
+
+    if (bodyEl) {
+      runAnim(bodyEl, [
+        { opacity: 0, offset: 0 },
+        { opacity: 0, transform: 'translate3d(0, 10px, 0)', offset: 0.48 },
+        { opacity: 1, transform: 'translate3d(0, 0, 0)', offset: 1 },
+      ], { duration: d, easing: EASE_IO });
+    }
+    return true;
+  }
+
+  // Mode a: Scroll Header Title into Centered Topbar
+  function bindScrollHeaderTitle(headingEl) {
+    const topbar = document.getElementById('topbar');
+    if (!topbar || !headingEl) return () => {};
+    let titlePill = topbar.querySelector(':scope > .zjf-topbar-title');
+    if (!titlePill) {
+      titlePill = document.createElement('div');
+      titlePill.className = 'zjf-topbar-title';
+      titlePill.setAttribute('aria-hidden', 'true');
+      topbar.appendChild(titlePill);
+    }
+    titlePill.textContent = (headingEl.textContent || '').trim();
+    titlePill.classList.remove('is-shown');
+
+    const update = () => {
+      if (!headingEl.isConnected) {
+        titlePill.classList.remove('is-shown');
+        return;
+      }
+      const r = headingEl.getBoundingClientRect();
+      const topH = topbar.getBoundingClientRect().height || 56;
+      const collapsed = r.bottom <= topH + 4;
+      titlePill.classList.toggle('is-shown', collapsed);
+    };
+    window.addEventListener('scroll', update, { passive: true });
+    update();
+    return () => {
+      window.removeEventListener('scroll', update);
+      titlePill.classList.remove('is-shown');
+    };
+  }
+
+  // Mode g: Sliding Pill with Leading-Edge Stretch & 15% Midpoint Compression
+  function syncPillIndicator(bar, opts = {}, instant = false) {
+    const { isUnderline = false } = opts;
+    let ind = bar.querySelector(':scope > .zjf-pill-indicator');
+    if (!ind) {
+      ind = document.createElement('span');
+      ind.className = 'zjf-pill-indicator';
+      ind.setAttribute('aria-hidden', 'true');
+      bar.prepend(ind);
+    }
+    const activeEl = bar.querySelector('.active, .is-active, [aria-selected="true"]');
+    const key = bar.dataset.fxIndKey;
+    if (!activeEl || activeEl.offsetWidth === 0 || activeEl.offsetHeight === 0) {
+      ind.style.opacity = '0';
+      return;
+    }
+
+    const x = activeEl.offsetLeft;
+    const y = isUnderline ? (bar.clientHeight - 2) : activeEl.offsetTop;
+    const w = activeEl.offsetWidth;
+    const h = isUnderline ? 2 : activeEl.offsetHeight;
+    const target = { x, y, w, h };
+
+    const setStaticRect = r => {
+      ind.style.width = `${r.w}px`;
+      ind.style.height = `${r.h}px`;
+      ind.style.transform = `translate3d(${r.x}px, ${r.y}px, 0)`;
+      ind.style.opacity = '1';
+    };
+
+    const prev = key ? prevIndicatorRects.get(key) : null;
+    if (key) prevIndicatorRects.set(key, target);
+
+    if (instant || !prev || (Math.abs(prev.x - target.x) < 1 && Math.abs(prev.y - target.y) < 1 && Math.abs(prev.w - target.w) < 1)) {
+      setStaticRect(target);
+      return;
+    }
+
+    if (isRed()) {
+      setStaticRect(target);
+      runAnim(ind, [{ opacity: 0.35 }, { opacity: 1 }], { duration: 150, easing: 'ease' });
+      return;
+    }
+
+    const d = getDur('pill');
+    const movingRight = target.x >= prev.x;
+    const prevRight = prev.x + prev.w;
+    const targetRight = target.x + target.w;
+    const spanX = Math.abs(target.x - prev.x);
+    const stretchW = Math.max(prev.w, target.w, Math.min(Math.max(prevRight, targetRight) - Math.min(prev.x, target.x), Math.max(prev.w, target.w) + spanX * 0.45));
+    const midX = movingRight
+      ? prev.x + (target.x - prev.x) * 0.58
+      : target.x + (prev.x - target.x) * 0.16;
+    const midScaleX = stretchW / Math.max(1, target.w);
+    const prevScaleX = prev.w / Math.max(1, target.w);
+    const prevScaleY = prev.h / Math.max(1, target.h);
+
+    setStaticRect(target);
+    runAnim(ind, [
+      { transform: `translate3d(${prev.x}px, ${prev.y}px, 0) scale(${prevScaleX.toFixed(3)}, ${prevScaleY.toFixed(3)})`, offset: 0 },
+      { transform: `translate3d(${midX.toFixed(1)}px, ${((prev.y + target.y) / 2).toFixed(1)}px, 0) scale(${midScaleX.toFixed(3)}, ${isUnderline ? 1 : 0.85})`, offset: 0.45 },
+      { transform: `translate3d(${target.x}px, ${target.y}px, 0) scale(1, 1)`, offset: 1 },
+    ], { duration: d, easing: EASE_IO });
+  }
+
+  function attachSlidingPill(bar, opts = {}, idx = 0) {
+    if (!bar) return;
+    if (!bar.dataset.fxIndKey) {
+      const base = bar.className.split(/\s+/).filter(c => !c.startsWith('has-fx-') && !c.startsWith('zjf-')).join('.');
+      const label = bar.id || bar.getAttribute('aria-label') || String(idx);
+      bar.dataset.fxIndKey = `${base}|${label}`;
+    }
+    bar.classList.add('zjf-pill-host');
+    if (opts.isUnderline) bar.classList.add('is-underline');
+    if (opts.isRound) bar.classList.add('is-round');
+    if (opts.isNav) bar.classList.add('is-nav');
+    bar._zjfPillOpts = opts;
+
+    if (!bar.dataset.fxIndObs && 'MutationObserver' in window) {
+      bar.dataset.fxIndObs = '1';
+      const barMo = new MutationObserver(() => {
+        requestAnimationFrame(() => syncPillIndicator(bar, bar._zjfPillOpts || opts, false));
+      });
+      barMo.observe(bar, { attributes: true, subtree: true, attributeFilter: ['class', 'aria-selected'] });
+    }
+    requestAnimationFrame(() => syncPillIndicator(bar, opts, true));
+  }
+
+  function refreshAllPills(instant = false) {
+    document.querySelectorAll('.zjf-pill-host').forEach(b => {
+      syncPillIndicator(b, b._zjfPillOpts || {}, instant);
+    });
+  }
+
+  // Modes b & f: Gesture-Enabled Opaque Drawers (Mobile 1:1 Drag + Scale 0.82 + Velocity, Desktop Origin)
+  function bindGestureDrawer(opts) {
+    const { drawerEl, backdropEl, edge = 'left', isOpenFn, closeFn, staggerSelector = null } = opts || {};
+    if (!drawerEl || drawerEl.dataset.zjfGestureBound === '1') return null;
+    drawerEl.dataset.zjfGestureBound = '1';
+
+    let startX = 0, startY = 0, lastX = 0, lastY = 0, lastT = 0, vx = 0, vy = 0;
+    let dragging = false, axisLocked = null;
+
+    drawerEl.addEventListener('pointerdown', e => {
+      if (!isMob() || (isOpenFn && !isOpenFn())) return;
+      if (e.target?.closest?.('input, textarea, select, [role="slider"]')) return;
+      if (edge === 'bottom' && drawerEl.scrollTop > 4) return;
+      startX = lastX = e.clientX;
+      startY = lastY = e.clientY;
+      lastT = performance.now();
+      vx = 0; vy = 0;
+      dragging = true;
+      axisLocked = null;
+    }, { passive: true });
+
+    drawerEl.addEventListener('pointermove', e => {
+      if (!dragging) return;
+      const dx = e.clientX - startX;
+      const dy = e.clientY - startY;
+      if (!axisLocked) {
+        if (Math.hypot(dx, dy) < 8) return;
+        if (edge === 'bottom') axisLocked = Math.abs(dy) > Math.abs(dx) && dy > 0 ? 'y' : 'cancel';
+        else if (edge === 'left') axisLocked = Math.abs(dx) > Math.abs(dy) && dx < 0 ? 'x' : 'cancel';
+        else if (edge === 'right') axisLocked = Math.abs(dx) > Math.abs(dy) && dx > 0 ? 'x' : 'cancel';
+        if (axisLocked === 'cancel') { dragging = false; return; }
+      }
+      const now = performance.now();
+      const dt = Math.max(8, now - lastT);
+      vx = (e.clientX - lastX) / dt;
+      vy = (e.clientY - lastY) / dt;
+      lastX = e.clientX;
+      lastY = e.clientY;
+      lastT = now;
+
+      let progress = 0;
+      let tx = 0, ty = 0;
+      if (edge === 'left') {
+        tx = Math.min(0, dx);
+        progress = Math.min(1, Math.abs(tx) / Math.max(120, drawerEl.offsetWidth));
+      } else if (edge === 'right') {
+        tx = Math.max(0, dx);
+        progress = Math.min(1, tx / Math.max(120, drawerEl.offsetWidth));
+      } else {
+        ty = Math.max(0, dy);
+        progress = Math.min(1, ty / Math.max(180, drawerEl.offsetHeight * 0.6));
+      }
+      const scale = 1 - 0.18 * progress;
+      drawerEl.style.transition = 'none';
+      drawerEl.style.transform = `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0) scale(${scale.toFixed(3)})`;
+      if (backdropEl) backdropEl.style.opacity = String(Math.max(0, 1 - progress));
+    }, { passive: true });
+
+    const endDrag = () => {
+      if (!dragging) return;
+      dragging = false;
+      if (!axisLocked || axisLocked === 'cancel') return;
+      const dx = lastX - startX;
+      const dy = lastY - startY;
+      const shouldClose =
+        (edge === 'left' && (dx < -drawerEl.offsetWidth * 0.34 || vx < -0.45)) ||
+        (edge === 'right' && (dx > drawerEl.offsetWidth * 0.34 || vx > 0.45)) ||
+        (edge === 'bottom' && (dy > 110 || vy > 0.45));
+
+      const prevT = drawerEl.style.transform;
+      drawerEl.style.transition = '';
+      drawerEl.style.transform = '';
+      if (backdropEl) backdropEl.style.opacity = '';
+      if (shouldClose && typeof closeFn === 'function') {
+        closeFn();
+      } else if (!isRed()) {
+        runAnim(drawerEl, [
+          { transform: prevT || 'scale(0.95)' },
+          { transform: 'translate3d(0, 0, 0) scale(1)' },
+        ], { duration: getDur('drawer'), easing: EASE_IO });
+      }
+    };
+    drawerEl.addEventListener('pointerup', endDrag, { passive: true });
+    drawerEl.addEventListener('pointercancel', endDrag, { passive: true });
+
+    return {
+      onAfterOpen: triggerEl => {
+        if (staggerSelector) {
+          staggerRevealChildren(drawerEl, staggerSelector, Math.round(getDur('drawer') * 0.48));
+        }
+        if (triggerEl && !isMob() && !isRed() && edge !== 'left') {
+          const trig = triggerEl.getBoundingClientRect?.();
+          const end = drawerEl.getBoundingClientRect?.();
+          if (trig && end && end.width > 0) {
+            const dx = (trig.left + trig.width / 2) - (end.left + end.width / 2);
+            const dy = (trig.top + trig.height / 2) - (end.top + end.height / 2);
+            runAnim(drawerEl, [
+              { transform: `translate3d(${Math.min(180, Math.max(-180, dx * 0.35)).toFixed(1)}px, ${Math.min(120, Math.max(-120, dy * 0.25)).toFixed(1)}px, 0) scale(0.92)`, opacity: 0.7 },
+              { transform: 'translate3d(0, 0, 0) scale(1)', opacity: 1 },
+            ], { duration: getDur('drawer'), easing: EASE_IO });
+          }
+        }
+      },
+    };
+  }
+
+  // Mode h: Grid / List FLIP Reorder (never cuts diagonally across rows)
+  function flipGridReorder(containerEl, renderFn, keyFn = null) {
+    if (!containerEl) { renderFn(); return; }
+    const oldRects = new Map();
+    const getKey = (el, idx) => (keyFn ? keyFn(el, idx) : null) || el.dataset?.flipKey || el.getAttribute?.('href') || el.querySelector?.('h3, h2, .card-title')?.textContent?.trim() || String(idx);
+    if (!isRed()) {
+      [...containerEl.children].forEach((el, idx) => {
+        if (el.nodeType === 1) oldRects.set(getKey(el, idx), el.getBoundingClientRect());
+      });
+    }
+    renderFn();
+    if (isRed()) {
+      runAnim(containerEl, [{ opacity: 0.45 }, { opacity: 1 }], { duration: 150, easing: 'ease' });
+      return;
+    }
+    const d = getDur('reorder');
+    const cRect = containerEl.getBoundingClientRect();
+    let newIdx = 0;
+    [...containerEl.children].forEach((el, idx) => {
+      if (el.nodeType !== 1) return;
+      const prev = oldRects.get(getKey(el, idx));
+      const next = el.getBoundingClientRect();
+      if (!prev) {
+        const delay = Math.min(newIdx++, 8) * 25;
+        runAnim(el, [
+          { opacity: 0, transform: 'translate3d(0, 8px, 0)' },
+          { opacity: 1, transform: 'translate3d(0, 0, 0)' },
+        ], { duration: d, delay, easing: EASE_IO, fill: 'backwards' });
+        return;
+      }
+      const dx = prev.left - next.left;
+      const dy = prev.top - next.top;
+      if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
+      const isCrossRow = Math.abs(dy) > 16 && Math.abs(dx) > 24;
+      if (isCrossRow) {
+        const exitShift = Math.max(24, Math.min(72, cRect.right - prev.right + 28));
+        const enterShift = Math.max(24, Math.min(72, next.left - cRect.left + 28));
+        runAnim(el, [
+          { transform: `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0)`, opacity: 1, offset: 0 },
+          { transform: `translate3d(${(dx + exitShift).toFixed(1)}px, ${dy.toFixed(1)}px, 0)`, opacity: 0.2, offset: 0.42 },
+          { transform: `translate3d(${(-enterShift).toFixed(1)}px, 0, 0)`, opacity: 0.2, offset: 0.56 },
+          { transform: 'translate3d(0, 0, 0)', opacity: 1, offset: 1 },
+        ], { duration: Math.round(d * 1.15), easing: EASE_REORDER });
+      } else {
+        runAnim(el, [
+          { transform: `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0)` },
+          { transform: 'translate3d(0, 0, 0)' },
+        ], { duration: d, easing: EASE_REORDER });
+      }
+    });
+  }
+
+  window.ZjfMotion = {
+    EASE_IO,
+    EASE_REORDER,
+    isMobile: isMob,
+    isReduced: isRed,
+    dur: getDur,
+    animateElement: runAnim,
+    animatePopoverOpen,
+    staggerRevealChildren,
+    openCmdPalette,
+    closeCmdPalette,
+    flipFilterList,
+    captureNavSource,
+    animateNavTarget,
+    bindScrollHeaderTitle,
+    attachSlidingPill,
+    refreshAllPills,
+    bindGestureDrawer,
+    flipGridReorder,
+  };
+  window.dispatchEvent(new Event('zjf:motion-ready'));
+
   function bindCmdModalCaret() {
     const modal = document.getElementById('cmd-modal');
     if (!modal || modal.dataset.fxCmdBound) return;
@@ -1117,101 +1787,58 @@
     }
   }
 
-  const prevIndicatorRects = new Map();
+  let resizeTimer = 0;
   let indResizeBound = false;
-
-  function syncBarIndicator(bar, isPill) {
-    const indClass = isPill ? 'fx-pill-indicator' : 'fx-tab-indicator';
-    let ind = bar.querySelector(`:scope > .${indClass}`);
-    if (!ind) {
-      ind = document.createElement('span');
-      ind.className = indClass;
-      ind.setAttribute('aria-hidden', 'true');
-      bar.prepend(ind);
-    }
-    const activeEl = bar.querySelector('.active, .is-active');
-    const key = bar.dataset.fxIndKey;
-    if (!activeEl || activeEl.offsetWidth === 0) {
-      ind.style.opacity = '0';
-      return;
-    }
-    const target = isPill
-      ? { x: activeEl.offsetLeft, y: activeEl.offsetTop, w: activeEl.offsetWidth, h: activeEl.offsetHeight }
-      : { x: activeEl.offsetLeft, y: 0, w: activeEl.offsetWidth, h: 2 };
-
-    const applyRect = rect => {
-      if (isPill) {
-        ind.style.transform = `translate3d(${rect.x}px, ${rect.y}px, 0)`;
-        ind.style.width = `${rect.w}px`;
-        ind.style.height = `${rect.h}px`;
-      } else {
-        ind.style.transform = `translate3d(${rect.x}px, 0, 0)`;
-        ind.style.width = `${rect.w}px`;
-      }
-    };
-
-    const prev = key ? prevIndicatorRects.get(key) : null;
-    if (prev && !reduced && !ind.dataset.fxPositioned) {
-      ind.style.transition = 'none';
-      applyRect(prev);
-      ind.style.opacity = '1';
-      void ind.offsetWidth;
-      ind.style.transition = '';
-    }
-    ind.dataset.fxPositioned = '1';
-    applyRect(target);
-    ind.style.opacity = '1';
-    if (key) prevIndicatorRects.set(key, target);
-  }
 
   function enhanceSlidingIndicators(root = document) {
     const specs = [
-      { sel: '.library-filters, .track-tabs, .tabs', isPill: false },
-      { sel: '.br-cat-bar, .br-lang-group, .filter-pills, .tag-bar, .fc-mode-bar', isPill: true },
+      { sel: '.library-filters, .track-tabs, .tabs, .ex-reader-tabs, .studio-tabs', isUnderline: true, isRound: false, isNav: false },
+      { sel: '.br-cat-bar, .br-lang-group, .filter-pills, .tag-bar, .fc-mode-bar, .edition-switch, .split-view-seg, .ex-filter-tabs, .ex-seg', isUnderline: false, isRound: false, isNav: false },
+      { sel: '.side-nav', isUnderline: false, isRound: false, isNav: true },
     ];
-    specs.forEach(({ sel, isPill }) => {
+    specs.forEach(({ sel, isUnderline, isRound, isNav }) => {
       root.querySelectorAll(sel).forEach((bar, idx) => {
-        if (!bar.dataset.fxIndKey) {
-          const base = bar.className.split(/\s+/).filter(c => !c.startsWith('has-fx-')).join('.');
-          const label = bar.id || bar.getAttribute('aria-label') || String(idx);
-          bar.dataset.fxIndKey = `${base}|${label}`;
-        }
-        bar.classList.add(isPill ? 'has-fx-pill-ind' : 'has-fx-tab-ind');
-        if (isPill && bar.classList.contains('fc-mode-bar')) bar.classList.add('is-pill-round');
-        if (!bar.dataset.fxIndObs && 'MutationObserver' in window) {
-          bar.dataset.fxIndObs = '1';
-          const barMo = new MutationObserver(() => {
-            requestAnimationFrame(() => syncBarIndicator(bar, isPill));
-          });
-          barMo.observe(bar, { attributes: true, subtree: true, attributeFilter: ['class'] });
-        }
-        requestAnimationFrame(() => syncBarIndicator(bar, isPill));
+        const round = isRound || bar.classList.contains('fc-mode-bar');
+        attachSlidingPill(bar, { isUnderline, isRound: round, isNav }, idx);
       });
     });
 
     if (!indResizeBound) {
       indResizeBound = true;
       window.addEventListener('resize', () => {
-        document.querySelectorAll('.has-fx-tab-ind').forEach(b => syncBarIndicator(b, false));
-        document.querySelectorAll('.has-fx-pill-ind').forEach(b => syncBarIndicator(b, true));
+        document.documentElement.classList.add('zjf-no-anim');
+        refreshAllPills(true);
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(() => {
+          document.documentElement.classList.remove('zjf-no-anim');
+        }, 160);
       }, { passive: true });
     }
   }
 
   let swapBound = false;
   function bindSwapTransition() {
-    if (swapBound || reduced) return;
+    if (swapBound || isRed()) return;
     swapBound = true;
-    const TRIGGER_SEL = '.shelf-filter, .track-tab, .tab, .filter-pill, .br-cat-bar .tag-chip, .br-lang-pill, .tag-bar .tag-chip, .date-pill-btn';
+    const TRIGGER_SEL = '.shelf-filter, .track-tab, .tab, .filter-pill, .br-cat-bar .tag-chip, .br-lang-pill, .tag-bar .tag-chip, .date-pill-btn, .ex-reader-tab, .split-view-btn, .ex-filter-tab, .ex-seg-btn, .studio-tab';
     document.addEventListener('click', e => {
       const btn = e.target?.closest?.(TRIGGER_SEL);
       if (!btn) return;
+      const bar = btn.parentElement;
+      const siblings = bar ? [...bar.children].filter(el => el.matches?.(TRIGGER_SEL)) : [];
+      const activePrev = siblings.find(el => el.classList.contains('active') || el.classList.contains('is-active') || el.getAttribute('aria-selected') === 'true');
+      const prevIdx = activePrev ? siblings.indexOf(activePrev) : -1;
+      const nextIdx = siblings.indexOf(btn);
+      const dir = (prevIdx >= 0 && nextIdx >= 0 && nextIdx !== prevIdx) ? (nextIdx > prevIdx ? 1 : -1) : 0;
+
       requestAnimationFrame(() => {
-        const container = document.querySelector('#catalog-body, #cards, #stocks-tree, #br-grid, .archive-list');
-        if (!container) return;
-        container.classList.remove('fx-swap-in');
-        void container.offsetWidth;
-        container.classList.add('fx-swap-in');
+        const container = document.querySelector('#catalog-body, #cards, #stocks-tree, #br-grid, .archive-list, #ex-deck-mount');
+        if (!container || isRed()) return;
+        const shift = dir * 16;
+        runAnim(container, [
+          { opacity: 0.4, transform: `translate3d(${shift}px, 0, 0)` },
+          { opacity: 1, transform: 'translate3d(0, 0, 0)' },
+        ], { duration: getDur('pill'), easing: EASE_IO });
       });
     }, { passive: true });
   }

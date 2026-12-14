@@ -8,7 +8,7 @@ import {
   speakerRoleZh,
   speakerClass,
   getAvatarUrl,
-} from './modules/cast-data.js?v=d6a0ee0b';
+} from './modules/cast-data.js?v=e452d6ee';
 import {
   VOCAB_STORAGE_KEY,
   buildWordRevealHtml,
@@ -18,12 +18,12 @@ import {
   hideVocabTip,
   bindVocabInteractions,
   applyProseVocabHighlights,
-} from './modules/vocab-engine.js?v=d6a0ee0b';
+} from './modules/vocab-engine.js?v=e452d6ee';
 import {
   openWordCardDrawer,
   wordAudioRelPath,
   wordKey,
-} from './modules/word-card-drawer.js?v=d6a0ee0b';
+} from './modules/word-card-drawer.js?v=e452d6ee';
 
 export { loadChapterVocab, applyProseVocabHighlights };
 
@@ -608,7 +608,7 @@ const engine = {
 
 engine.audio.preload = 'none';
 
-const SCENE_ASSET_VER = 'd6a0ee0b';
+const SCENE_ASSET_VER = 'e452d6ee';
 const scenesManifestCache = new Map();
 const sceneImgLoaded = new Set();
 const sceneImgPromises = new Map();
@@ -1976,6 +1976,14 @@ function syncMiniProgress() {
   if (refs.edgeFill && refs.edgeFill.style.width !== pctStr) refs.edgeFill.style.width = pctStr;
   setTextIfChanged(refs.curEl, fmtTime(cur));
   setTextIfChanged(refs.durEl, fmtTime(dur));
+  if (engine.sheetOpen && engine.sheetEl) {
+    const sFill = engine.sheetEl.querySelector('#pmini-sheet-fill');
+    const sCur = engine.sheetEl.querySelector('#pmini-sheet-cur');
+    const sDur = engine.sheetEl.querySelector('#pmini-sheet-dur');
+    if (sFill && sFill.style.width !== pctStr) sFill.style.width = pctStr;
+    setTextIfChanged(sCur, fmtTime(cur));
+    setTextIfChanged(sDur, fmtTime(dur));
+  }
 }
 
 function syncVinylSpinState() {
@@ -1986,6 +1994,10 @@ function syncVinylSpinState() {
   document.querySelectorAll('.eq-bars').forEach(eq => {
     eq.classList.toggle('is-playing', spin);
   });
+  if (engine.sheetOpen && engine.sheetEl) {
+    const pb = engine.sheetEl.querySelector('#pmini-sheet-play');
+    if (pb) pb.innerHTML = engine.isPlaying ? AS_ICONS.pause : AS_ICONS.play;
+  }
   engine.stageListener?.onPlayState?.(engine.isPlaying);
 }
 
@@ -2010,11 +2022,12 @@ function renderPersistentMini() {
     </div>
 
     <div class="pmini-left">
-      <div class="pmini-vinyl">${buildVinylSvg(tr.stage || 1, spin, 'mini')}</div>
+      <div class="pmini-vinyl pmini-left-hit" id="pmini-vinyl-hit" role="button" tabindex="0" aria-label="展开完整播放器">${buildVinylSvg(tr.stage || 1, spin, 'mini')}</div>
       <div class="pmini-meta">
         <a class="pmini-title" href="${tr.docId ? `#read/${esc(tr.docId)}` : '#'}" title="跳转到对应章节">${esc(tr.title)}</a>
-        <div class="pmini-sub">${esc(tr.subtitle || '')}</div>
+        <div class="pmini-sub pmini-left-hit" id="pmini-sub-hit">${esc(tr.subtitle || '')}</div>
       </div>
+      <button type="button" class="pmini-expand-btn" id="pmini-expand-btn" aria-label="展开播放器面板" title="展开播放器面板">${AS_ICONS.expand}</button>
     </div>
 
     <div class="pmini-center">
@@ -2152,11 +2165,215 @@ function renderPersistentMini() {
   };
   bindMiniSeek(engine.miniEl.querySelector('#pmini-scrubber'));
   bindMiniSeek(engine.miniEl.querySelector('#pmini-edge-seek'));
+  engine.miniEl.querySelector('#pmini-vinyl-hit')?.addEventListener('click', () => openMiniSheet('#pmini-vinyl-hit'));
+  engine.miniEl.querySelector('#pmini-sub-hit')?.addEventListener('click', () => openMiniSheet('#pmini-expand-btn'));
+  engine.miniEl.querySelector('#pmini-expand-btn')?.addEventListener('click', () => openMiniSheet('#pmini-expand-btn'));
+  engine.miniEl.querySelector('#pmini-vinyl-hit')?.addEventListener('keydown', e => {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openMiniSheet('#pmini-vinyl-hit'); }
+  });
+  if (!engine.miniEl.dataset.zjfSwipeUp) {
+    engine.miniEl.dataset.zjfSwipeUp = '1';
+    let sy = 0;
+    engine.miniEl.addEventListener('pointerdown', e => { sy = e.clientY; }, { passive: true });
+    engine.miniEl.addEventListener('pointerup', e => {
+      if (window.ZjfMotion?.isMobile() && sy - e.clientY > 36 && !e.target?.closest?.('[role="slider"], input')) {
+        openMiniSheet('#pmini-expand-btn');
+      }
+    }, { passive: true });
+  }
+  if (engine.sheetOpen) renderMiniSheet();
+}
+
+// Mode c: Persistent Mini Player -> Expandable Opaque Full-Player Sheet
+let sheetCloseToken = 0;
+let sheetGestureCtrl = null;
+
+function renderMiniSheet() {
+  if (!engine.sheetEl || !engine.helpers) return;
+  const { esc } = engine.helpers;
+  const tr = currentTrack();
+  if (!tr) { closeMiniSheet(); return; }
+  const spin = shouldSpinVinyl();
+  const dur = engine.audio.duration || tr.duration_s || 0;
+  const cur = getEffectiveCurrentTime();
+  const pct = dur > 0 ? Math.min(100, (cur / dur) * 100) : 0;
+
+  engine.sheetEl.innerHTML = `
+    <div class="pmini-sheet-grab" aria-hidden="true"></div>
+    <div class="pmini-sheet-top">
+      <span class="pmini-sheet-kicker">Meridian Audio Studio · 正在播放</span>
+      <button type="button" class="pmini-sheet-close" id="pmini-sheet-close" aria-label="收起播放器">${AS_ICONS.close}</button>
+    </div>
+    <div class="pmini-sheet-hero">
+      <div class="pmini-sheet-vinyl" id="pmini-sheet-vinyl">${buildVinylSvg(tr.stage || 1, spin, 'stage')}</div>
+      <div class="pmini-sheet-meta">
+        <h2 class="pmini-sheet-title" id="pmini-sheet-title">${esc(tr.title)}</h2>
+        <div class="pmini-sheet-sub">${esc(tr.subtitle || '')}</div>
+      </div>
+    </div>
+    <div class="pmini-sheet-scrubber">
+      <div class="pmini-scrubber" id="pmini-sheet-scrubber" role="slider" tabindex="0" aria-label="播放进度" aria-valuemin="0" aria-valuemax="${Math.round(dur)}" aria-valuenow="${Math.round(cur)}">
+        <div class="pmini-scrubber-track"><div class="pmini-scrubber-fill" id="pmini-sheet-fill" style="width:${pct.toFixed(2)}%"></div></div>
+      </div>
+      <div class="pmini-sheet-times">
+        <span id="pmini-sheet-cur">${fmtTime(cur)}</span>
+        <span id="pmini-sheet-dur">${fmtTime(dur)}</span>
+      </div>
+    </div>
+    <div class="pmini-sheet-controls">
+      <button type="button" class="pmini-icon-btn" id="pmini-sheet-prev" aria-label="上一轨">${AS_ICONS.prev}</button>
+      <button type="button" class="pmini-icon-btn" id="pmini-sheet-back5" aria-label="后退 5 秒">-5s</button>
+      <button type="button" class="pmini-sheet-play" id="pmini-sheet-play" aria-label="${engine.isPlaying ? '暂停' : '播放'}">${engine.isPlaying ? AS_ICONS.pause : AS_ICONS.play}</button>
+      <button type="button" class="pmini-icon-btn" id="pmini-sheet-fwd5" aria-label="前进 5 秒">+5s</button>
+      <button type="button" class="pmini-icon-btn" id="pmini-sheet-next" aria-label="下一轨">${AS_ICONS.next}</button>
+    </div>
+    <div class="pmini-sheet-actions">
+      <div style="display:inline-flex;gap:8px;align-items:center">
+        <button type="button" class="pmini-icon-btn" id="pmini-sheet-speed">${engine.speed}x</button>
+        <button type="button" class="pmini-icon-btn" id="pmini-sheet-queue">队列 (${engine.queue.length})</button>
+      </div>
+      ${tr.docId ? `<a class="pmini-sheet-link" id="pmini-sheet-jump" href="#read/${esc(tr.docId)}">打开对应章节 →</a>` : ''}
+    </div>
+  `;
+
+  engine.sheetEl.querySelector('#pmini-sheet-close')?.addEventListener('click', closeMiniSheet);
+  engine.sheetEl.querySelector('#pmini-sheet-jump')?.addEventListener('click', closeMiniSheet);
+  engine.sheetEl.querySelector('#pmini-sheet-play')?.addEventListener('click', () => {
+    if (engine.audio.paused) engine.audio.play().catch(() => {});
+    else engine.audio.pause();
+  });
+  engine.sheetEl.querySelector('#pmini-sheet-prev')?.addEventListener('click', () => { playPrevInQueue(); renderMiniSheet(); });
+  engine.sheetEl.querySelector('#pmini-sheet-next')?.addEventListener('click', () => { playNextInQueue(); renderMiniSheet(); });
+  engine.sheetEl.querySelector('#pmini-sheet-back5')?.addEventListener('click', () => {
+    engine.audio.currentTime = Math.max(0, engine.audio.currentTime - 5);
+    syncMiniProgress();
+  });
+  engine.sheetEl.querySelector('#pmini-sheet-fwd5')?.addEventListener('click', () => {
+    engine.audio.currentTime = Math.min(engine.audio.duration || tr.duration_s || 0, engine.audio.currentTime + 5);
+    syncMiniProgress();
+  });
+  engine.sheetEl.querySelector('#pmini-sheet-speed')?.addEventListener('click', () => {
+    engine.miniEl?.querySelector('#pmini-speed')?.click();
+    renderMiniSheet();
+  });
+  engine.sheetEl.querySelector('#pmini-sheet-queue')?.addEventListener('click', () => {
+    closeMiniSheet();
+    openQueueDrawer('#pmini-queue-btn');
+  });
+  const scrub = engine.sheetEl.querySelector('#pmini-sheet-scrubber');
+  if (scrub) {
+    let down = false;
+    const seek = e => {
+      const r = scrub.getBoundingClientRect();
+      const p = Math.min(1, Math.max(0, (e.clientX - r.left) / Math.max(1, r.width)));
+      const d = engine.audio.duration || tr.duration_s || 0;
+      if (d > 0) {
+        engine.pendingResumeTime = null;
+        engine.audio.currentTime = p * d;
+        syncMiniProgress();
+      }
+    };
+    scrub.addEventListener('pointerdown', e => { down = true; seek(e); });
+    scrub.addEventListener('pointermove', e => { if (down) seek(e); });
+    scrub.addEventListener('pointerup', () => { down = false; });
+    scrub.addEventListener('pointercancel', () => { down = false; });
+  }
+}
+
+function openMiniSheet(triggerSel = '#pmini-expand-btn') {
+  if (!engine.sheetBackdrop || !engine.sheetEl || !currentTrack()) return;
+  sheetCloseToken += 1;
+  engine.sheetReturnFocusSel = triggerSel;
+  const srcVinyl = engine.miniEl?.querySelector('.pmini-vinyl')?.getBoundingClientRect?.() || null;
+  const srcTitle = engine.miniEl?.querySelector('.pmini-title')?.getBoundingClientRect?.() || null;
+  const srcPlay = engine.miniEl?.querySelector('.pmini-play-btn')?.getBoundingClientRect?.() || null;
+  const srcBar = engine.miniEl?.getBoundingClientRect?.() || null;
+
+  engine.sheetOpen = true;
+  renderMiniSheet();
+  engine.sheetBackdrop.hidden = false;
+
+  const M = window.ZjfMotion;
+  if (M && M.isMobile()) document.body.classList.add('zjf-bg-scaled');
+  if (M) {
+    if (M.isReduced()) {
+      M.animateElement(engine.sheetBackdrop, [{ opacity: 0 }, { opacity: 1 }], { duration: 150, easing: 'ease' });
+    } else {
+      const d = M.dur('fullscreen');
+      M.animateElement(engine.sheetBackdrop, [{ opacity: 0 }, { opacity: 1 }], { duration: Math.round(d * 0.75), easing: M.EASE_IO });
+      if (srcBar) {
+        const dstBar = engine.sheetEl.getBoundingClientRect();
+        const dy = srcBar.top - dstBar.top;
+        M.animateElement(engine.sheetEl, [
+          { transform: `translate3d(0, ${Math.max(40, dy).toFixed(1)}px, 0) scale(0.95)`, opacity: 0.88 },
+          { transform: 'translate3d(0, 0, 0) scale(1)', opacity: 1 },
+        ], { duration: d, easing: M.EASE_IO });
+      }
+      const morphPart = (el, srcR) => {
+        if (!el || !srcR) return;
+        const dstR = el.getBoundingClientRect();
+        if (dstR.width <= 0 || dstR.height <= 0) return;
+        const dx = (srcR.left + srcR.width / 2) - (dstR.left + dstR.width / 2);
+        const dy = (srcR.top + srcR.height / 2) - (dstR.top + dstR.height / 2);
+        const sx = Math.max(0.35, Math.min(1.2, srcR.width / dstR.width));
+        const sy = Math.max(0.35, Math.min(1.2, srcR.height / dstR.height));
+        M.animateElement(el, [
+          { transform: `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})` },
+          { transform: 'translate3d(0, 0, 0) scale(1, 1)' },
+        ], { duration: d, easing: M.EASE_IO });
+      };
+      morphPart(engine.sheetEl.querySelector('#pmini-sheet-vinyl'), srcVinyl);
+      morphPart(engine.sheetEl.querySelector('#pmini-sheet-title'), srcTitle);
+      morphPart(engine.sheetEl.querySelector('#pmini-sheet-play'), srcPlay);
+      const sec = engine.sheetEl.querySelectorAll('.pmini-sheet-scrubber, .pmini-sheet-actions');
+      sec.forEach(s => {
+        M.animateElement(s, [
+          { opacity: 0, offset: 0 },
+          { opacity: 0, offset: 0.48 },
+          { opacity: 1, offset: 1 },
+        ], { duration: d, easing: M.EASE_IO });
+      });
+    }
+  }
+  engine.sheetEl.querySelector('#pmini-sheet-close')?.focus({ preventScroll: true });
+}
+
+function closeMiniSheet() {
+  if (!engine.sheetOpen || !engine.sheetBackdrop || !engine.sheetEl) return;
+  const token = ++sheetCloseToken;
+  engine.sheetOpen = false;
+  document.body.classList.remove('zjf-bg-scaled');
+  const retEl = engine.sheetReturnFocusSel ? document.querySelector(engine.sheetReturnFocusSel) : null;
+
+  const finish = () => {
+    if (token !== sheetCloseToken) return;
+    engine.sheetBackdrop.hidden = true;
+    if (retEl && retEl.isConnected) retEl.focus({ preventScroll: true });
+  };
+
+  const M = window.ZjfMotion;
+  if (!M) { finish(); return; }
+  if (M.isReduced()) {
+    const a = M.animateElement(engine.sheetBackdrop, [{ opacity: 1 }, { opacity: 0 }], { duration: 150, easing: 'ease' });
+    if (a) a.finished.then(finish).catch(finish);
+    else finish();
+    return;
+  }
+  const d = Math.round(M.dur('fullscreen') * 0.8);
+  M.animateElement(engine.sheetBackdrop, [{ opacity: 1 }, { opacity: 0 }], { duration: d, easing: M.EASE_IO });
+  const a = M.animateElement(engine.sheetEl, [
+    { transform: 'translate3d(0, 0, 0) scale(1)', opacity: 1 },
+    { transform: 'translate3d(0, 80px, 0) scale(0.92)', opacity: 0 },
+  ], { duration: d, easing: M.EASE_IO });
+  if (a) a.finished.then(finish).catch(finish);
+  else finish();
 }
 
 // =========================================================================
 // Accessible Right Slide-Over Queue Drawer
 // =========================================================================
+let queueGestureCtrl = null;
+
 function openQueueDrawer(triggerSel = '#pmini-queue-btn') {
   if (!engine.drawerEl || !engine.scrimEl) return;
   engine.drawerReturnFocusSel = typeof triggerSel === 'string'
@@ -2171,6 +2388,8 @@ function openQueueDrawer(triggerSel = '#pmini-queue-btn') {
   requestAnimationFrame(() => {
     engine.scrimEl.classList.add('is-open');
     engine.drawerEl.classList.add('is-open');
+    const trig = typeof triggerSel === 'string' ? document.querySelector(triggerSel) : triggerSel;
+    queueGestureCtrl?.onAfterOpen?.(trig);
     engine.drawerEl.querySelector('#queue-close-btn')?.focus();
   });
 }
@@ -2379,11 +2598,55 @@ export function initPersistentPlayer(helpers) {
   liveEl.setAttribute('aria-live', 'polite');
   liveEl.setAttribute('aria-atomic', 'true');
 
-  document.body.append(miniEl, scrimEl, drawerEl, liveEl);
+  const sheetBackdrop = document.createElement('div');
+  sheetBackdrop.id = 'pmini-sheet-backdrop';
+  sheetBackdrop.className = 'pmini-sheet-backdrop';
+  sheetBackdrop.hidden = true;
+  const sheetEl = document.createElement('section');
+  sheetEl.id = 'pmini-sheet';
+  sheetEl.className = 'pmini-sheet';
+  sheetEl.setAttribute('role', 'dialog');
+  sheetEl.setAttribute('aria-modal', 'true');
+  sheetEl.setAttribute('aria-label', '完整播放器面板');
+  sheetBackdrop.appendChild(sheetEl);
+  sheetBackdrop.addEventListener('click', e => { if (e.target === sheetBackdrop) closeMiniSheet(); });
+
+  document.body.append(miniEl, scrimEl, drawerEl, sheetBackdrop, liveEl);
   engine.miniEl = miniEl;
   engine.scrimEl = scrimEl;
   engine.drawerEl = drawerEl;
+  engine.sheetBackdrop = sheetBackdrop;
+  engine.sheetEl = sheetEl;
   engine.liveRegionEl = liveEl;
+
+  const bindAudioGestures = () => {
+    if (!window.ZjfMotion) return;
+    queueGestureCtrl = window.ZjfMotion.bindGestureDrawer({
+      drawerEl,
+      backdropEl: scrimEl,
+      edge: 'right',
+      isOpenFn: () => engine.drawerOpen,
+      closeFn: closeQueueDrawer,
+      staggerSelector: '.queue-row',
+    });
+    sheetGestureCtrl = window.ZjfMotion.bindGestureDrawer({
+      drawerEl: sheetEl,
+      backdropEl: sheetBackdrop,
+      edge: 'bottom',
+      isOpenFn: () => engine.sheetOpen,
+      closeFn: closeMiniSheet,
+    });
+  };
+  if (window.ZjfMotion) bindAudioGestures();
+  else window.addEventListener('zjf:motion-ready', bindAudioGestures, { once: true });
+
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && engine.sheetOpen) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      closeMiniSheet();
+    }
+  });
 
   // Keyboard Escape + Focus Trap inside Queue Drawer
   document.addEventListener('keydown', e => {

@@ -8,14 +8,14 @@ import {
   CAST_EDGES,
   TIMELINE_EVENTS,
   FACTION_META,
-} from './modules/cast-data.js?v=d6a0ee0b';
+} from './modules/cast-data.js?v=e452d6ee';
 import {
   openWordCardDrawer,
   toggleWordPodcast,
   stopWordPodcast,
   wordAudioRelPath,
   wordKey,
-} from './modules/word-card-drawer.js?v=d6a0ee0b';
+} from './modules/word-card-drawer.js?v=e452d6ee';
 
 function findDocIdByCourseAndCh(catalog, courseId, chId) {
   for (const s of catalog?.subjects || []) {

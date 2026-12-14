@@ -20,6 +20,8 @@ export function createLightboxController($) {
   let panX = 0;
   let panY = 0;
   let returnFocusEl = null;
+  let activeSourceEl = null;
+  let closingToken = 0;
 
   const pointers = new Map();
   let pinchStartDist = 0;
@@ -27,6 +29,11 @@ export function createLightboxController($) {
   let dragLastX = 0;
   let dragLastY = 0;
   let swipeStartX = 0;
+  let swipeStartY = 0;
+  let swipeLastY = 0;
+  let swipeLastT = 0;
+  let swipeVy = 0;
+  let dragDismissY = 0;
   let moved = false;
 
   const clampScale = s => Math.max(0.5, Math.min(4.5, Math.round(s * 100) / 100));
@@ -67,10 +74,41 @@ export function createLightboxController($) {
     applyTransform();
   }
 
+  function animateFlipOpen(targetEl, sourceRect) {
+    const M = window.ZjfMotion;
+    if (!M || !targetEl || !lightbox) return;
+    if (M.isReduced()) {
+      M.animateElement(lightbox, [{ opacity: 0 }, { opacity: 1 }], { duration: 150, easing: 'ease' });
+      return;
+    }
+    const d = M.dur('fullscreen');
+    M.animateElement(lightbox, [{ opacity: 0 }, { opacity: 1 }], { duration: Math.round(d * 0.75), easing: M.EASE_IO });
+    if (sourceRect && sourceRect.width > 8 && sourceRect.height > 8) {
+      const dst = targetEl.getBoundingClientRect();
+      if (dst.width > 8 && dst.height > 8) {
+        const dx = (sourceRect.left + sourceRect.width / 2) - (dst.left + dst.width / 2);
+        const dy = (sourceRect.top + sourceRect.height / 2) - (dst.top + dst.height / 2);
+        const sx = Math.max(0.15, Math.min(1.4, sourceRect.width / dst.width));
+        const sy = Math.max(0.15, Math.min(1.4, sourceRect.height / dst.height));
+        M.animateElement(targetEl, [
+          { transform: `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`, opacity: 0.75 },
+          { transform: 'translate3d(0, 0, 0) scale(1, 1)', opacity: 1 },
+        ], { duration: d, easing: M.EASE_IO });
+      }
+    } else {
+      M.animateElement(targetEl, [
+        { transform: 'scale(0.92)', opacity: 0.5 },
+        { transform: 'scale(1)', opacity: 1 },
+      ], { duration: d, easing: M.EASE_IO });
+    }
+  }
+
   function showAt(newIdx) {
     if (!items.length || !lightbox) return;
+    closingToken += 1;
     idx = (newIdx + items.length) % items.length;
     const item = items[idx];
+    const wasHidden = lightbox.hidden;
     resetTransform();
 
     if (item.kind === 'text') {
@@ -101,25 +139,68 @@ export function createLightboxController($) {
     if (prevBtn) prevBtn.hidden = items.length <= 1;
     if (nextBtn) nextBtn.hidden = items.length <= 1;
 
-    if (lightbox.hidden) {
+    if (wasHidden) {
       returnFocusEl = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      activeSourceEl = (item.sourceEl instanceof HTMLElement ? item.sourceEl : null) || returnFocusEl;
+      const srcRect = activeSourceEl?.getBoundingClientRect?.() || null;
       lightbox.hidden = false;
       document.body.style.overflow = 'hidden';
+      const targetEl = !img.hidden ? img : textView;
+      requestAnimationFrame(() => animateFlipOpen(targetEl, srcRect));
       closeBtn?.focus({ preventScroll: true });
     }
   }
 
   function close() {
     if (!lightbox || lightbox.hidden) return;
-    lightbox.hidden = true;
-    img.src = '';
-    if (textView) textView.innerHTML = '';
-    pointers.clear();
-    document.body.style.overflow = '';
-    if (returnFocusEl && returnFocusEl.isConnected) {
-      returnFocusEl.focus({ preventScroll: true });
-    }
+    const token = ++closingToken;
+    const ret = returnFocusEl;
+    const srcEl = activeSourceEl;
     returnFocusEl = null;
+    activeSourceEl = null;
+
+    const finish = () => {
+      if (token !== closingToken) return;
+      lightbox.hidden = true;
+      img.src = '';
+      if (textView) textView.innerHTML = '';
+      pointers.clear();
+      dragDismissY = 0;
+      document.body.style.overflow = '';
+      if (ret && ret.isConnected) ret.focus({ preventScroll: true });
+    };
+
+    const M = window.ZjfMotion;
+    const targetEl = !img.hidden ? img : textView;
+    if (!M || !targetEl) { finish(); return; }
+    if (M.isReduced()) {
+      const a = M.animateElement(lightbox, [{ opacity: 1 }, { opacity: 0 }], { duration: 150, easing: 'ease' });
+      if (a) a.finished.then(finish).catch(finish);
+      else finish();
+      return;
+    }
+    const d = Math.round(M.dur('fullscreen') * 0.85);
+    M.animateElement(lightbox, [{ opacity: 1 }, { opacity: 0 }], { duration: d, easing: M.EASE_IO });
+    const srcRect = srcEl?.isConnected ? srcEl.getBoundingClientRect() : null;
+    const curRect = targetEl.getBoundingClientRect();
+    let anim = null;
+    if (srcRect && srcRect.width > 8 && curRect.width > 8) {
+      const dx = (srcRect.left + srcRect.width / 2) - (curRect.left + curRect.width / 2);
+      const dy = (srcRect.top + srcRect.height / 2) - (curRect.top + curRect.height / 2);
+      const sx = Math.max(0.15, Math.min(1.4, srcRect.width / curRect.width));
+      const sy = Math.max(0.15, Math.min(1.4, srcRect.height / curRect.height));
+      anim = M.animateElement(targetEl, [
+        { transform: targetEl.style.transform || 'translate3d(0, 0, 0) scale(1)', opacity: 1 },
+        { transform: `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`, opacity: 0.2 },
+      ], { duration: d, easing: M.EASE_IO });
+    } else {
+      anim = M.animateElement(targetEl, [
+        { transform: targetEl.style.transform || 'scale(1)', opacity: 1 },
+        { transform: 'scale(0.9)', opacity: 0 },
+      ], { duration: d, easing: M.EASE_IO });
+    }
+    if (anim) anim.finished.then(finish).catch(finish);
+    else finish();
   }
 
   function openGallery(newItems, startIdx = 0) {
@@ -164,6 +245,11 @@ export function createLightboxController($) {
       dragLastX = e.clientX;
       dragLastY = e.clientY;
       swipeStartX = e.clientX;
+      swipeStartY = e.clientY;
+      swipeLastY = e.clientY;
+      swipeLastT = performance.now();
+      swipeVy = 0;
+      dragDismissY = 0;
     } else if (pointers.size === 2) {
       const [a, b] = Array.from(pointers.values());
       pinchStartDist = Math.hypot(a.x - b.x, a.y - b.y) || 1;
@@ -190,6 +276,25 @@ export function createLightboxController($) {
       dragLastX = e.clientX;
       dragLastY = e.clientY;
       applyTransform();
+    } else if (pointers.size === 1 && scale <= 1.02) {
+      const dy = e.clientY - swipeStartY;
+      const dx = e.clientX - swipeStartX;
+      if (dy > 10 && Math.abs(dy) > Math.abs(dx) * 1.15) {
+        moved = true;
+        const now = performance.now();
+        const dt = Math.max(8, now - swipeLastT);
+        swipeVy = (e.clientY - swipeLastY) / dt;
+        swipeLastY = e.clientY;
+        swipeLastT = now;
+        dragDismissY = dy;
+        const p = Math.min(1, dy / 220);
+        const s = 1 - 0.18 * p;
+        const target = !img.hidden ? img : textView;
+        if (target) {
+          target.style.transform = `translate3d(${(dx * 0.35).toFixed(1)}px, ${dy.toFixed(1)}px, 0) scale(${s.toFixed(3)})`;
+        }
+        lightbox.style.backgroundColor = `rgba(11, 11, 12, ${(0.94 * (1 - 0.5 * p)).toFixed(3)})`;
+      }
     }
   });
 
@@ -197,10 +302,31 @@ export function createLightboxController($) {
     if (!pointers.has(e.pointerId)) return;
     const wasSingle = pointers.size === 1;
     pointers.delete(e.pointerId);
-    if (wasSingle && scale <= 1.02 && items.length > 1) {
-      const dx = e.clientX - swipeStartX;
-      if (Math.abs(dx) > 56) {
-        showAt(idx + (dx < 0 ? 1 : -1));
+    if (wasSingle && scale <= 1.02) {
+      if (dragDismissY > 0) {
+        const shouldClose = dragDismissY > 110 || swipeVy > 0.45;
+        lightbox.style.backgroundColor = '';
+        if (shouldClose) {
+          dragDismissY = 0;
+          close();
+          setTimeout(() => { moved = false; }, 0);
+          return;
+        }
+        const target = !img.hidden ? img : textView;
+        const prevT = target?.style.transform || '';
+        dragDismissY = 0;
+        resetTransform();
+        if (target && window.ZjfMotion && !window.ZjfMotion.isReduced()) {
+          window.ZjfMotion.animateElement(target, [
+            { transform: prevT || 'scale(0.9)' },
+            { transform: 'translate3d(0, 0, 0) scale(1)' },
+          ], { duration: window.ZjfMotion.dur('drawer'), easing: window.ZjfMotion.EASE_IO });
+        }
+      } else if (items.length > 1) {
+        const dx = e.clientX - swipeStartX;
+        if (Math.abs(dx) > 56) {
+          showAt(idx + (dx < 0 ? 1 : -1));
+        }
       }
     }
     setTimeout(() => { moved = false; }, 0);

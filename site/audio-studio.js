@@ -8,7 +8,7 @@ import {
   speakerRoleZh,
   speakerClass,
   getAvatarUrl,
-} from './modules/cast-data.js?v=7706b2d6';
+} from './modules/cast-data.js?v=d6a0ee0b';
 import {
   VOCAB_STORAGE_KEY,
   buildWordRevealHtml,
@@ -16,8 +16,14 @@ import {
   renderEnWithVocab,
   renderZhWithVocab,
   hideVocabTip,
+  bindVocabInteractions,
   applyProseVocabHighlights,
-} from './modules/vocab-engine.js?v=7706b2d6';
+} from './modules/vocab-engine.js?v=d6a0ee0b';
+import {
+  openWordCardDrawer,
+  wordAudioRelPath,
+  wordKey,
+} from './modules/word-card-drawer.js?v=d6a0ee0b';
 
 export { loadChapterVocab, applyProseVocabHighlights };
 
@@ -25,10 +31,31 @@ export { loadChapterVocab, applyProseVocabHighlights };
 // Persistent Cross-Route Mini Player, Accessible Queue Drawer & Editorial Cast Portraits
 // 100% Harmonized with junfeng-lectures Theme Tokens (Dark & Light)
 
+const AS_ICONS = {
+  play: "<span class=\"reicon-wrap\" aria-hidden=\"true\"><svg class=\"reicon\" xmlns=\"http://www.w3.org/2000/svg\" width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" aria-hidden=\"true\"><g fill=\"currentColor\"> <path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M7.23832 3.04445C5.65196 2.1818 3.75 3.31957 3.75 5.03299L3.75 18.9672C3.75 20.6806 5.65196 21.8184 7.23832 20.9557L20.0503 13.9886C21.6499 13.1188 21.6499 10.8814 20.0503 10.0116L7.23832 3.04445ZM2.25 5.03299C2.25 2.12798 5.41674 0.346438 7.95491 1.72669L20.7669 8.6938C23.411 10.1317 23.411 13.8685 20.7669 15.3064L7.95491 22.2735C5.41674 23.6537 2.25 21.8722 2.25 18.9672L2.25 5.03299Z\"/> </g></svg></span>",
+  pause: "<span class=\"reicon-wrap\" aria-hidden=\"true\"><svg class=\"reicon\" xmlns=\"http://www.w3.org/2000/svg\" width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" aria-hidden=\"true\"><g fill=\"currentColor\"> <path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M5.948 1.25H6.052C6.95048 1.24997 7.6997 1.24995 8.29448 1.32991C8.92228 1.41432 9.48908 1.59999 9.94455 2.05546C10.4 2.51093 10.5857 3.07773 10.6701 3.70552C10.7501 4.30031 10.75 5.04953 10.75 5.94801V18.052C10.75 18.9505 10.7501 19.6997 10.6701 20.2945C10.5857 20.9223 10.4 21.4891 9.94455 21.9445C9.48908 22.4 8.92228 22.5857 8.29448 22.6701C7.6997 22.7501 6.95048 22.75 6.052 22.75H5.94801C5.04953 22.75 4.30031 22.7501 3.70552 22.6701C3.07773 22.5857 2.51093 22.4 2.05546 21.9445C1.59999 21.4891 1.41432 20.9223 1.32991 20.2945C1.24995 19.6997 1.24997 18.9505 1.25 18.052V5.948C1.24997 5.04952 1.24995 4.3003 1.32991 3.70552C1.41432 3.07773 1.59999 2.51093 2.05546 2.05546C2.51093 1.59999 3.07773 1.41432 3.70552 1.32991C4.3003 1.24995 5.04952 1.24997 5.948 1.25ZM3.90539 2.81654C3.44393 2.87858 3.24644 2.9858 3.11612 3.11612C2.9858 3.24644 2.87858 3.44393 2.81654 3.90539C2.7516 4.38843 2.75 5.03599 2.75 6V18C2.75 18.964 2.7516 19.6116 2.81654 20.0946C2.87858 20.5561 2.9858 20.7536 3.11612 20.8839C3.24644 21.0142 3.44393 21.1214 3.90539 21.1835C4.38843 21.2484 5.03599 21.25 6 21.25C6.96401 21.25 7.61157 21.2484 8.09461 21.1835C8.55607 21.1214 8.75357 21.0142 8.88389 20.8839C9.0142 20.7536 9.12143 20.5561 9.18347 20.0946C9.24841 19.6116 9.25 18.964 9.25 18V6C9.25 5.03599 9.24841 4.38843 9.18347 3.90539C9.12143 3.44393 9.0142 3.24644 8.88389 3.11612C8.75357 2.9858 8.55607 2.87858 8.09461 2.81654C7.61157 2.7516 6.96401 2.75 6 2.75C5.03599 2.75 4.38843 2.7516 3.90539 2.81654ZM17.948 1.25H18.052C18.9505 1.24997 19.6997 1.24995 20.2945 1.32991C20.9223 1.41432 21.4891 1.59999 21.9445 2.05546C22.4 2.51093 22.5857 3.07773 22.6701 3.70552C22.7501 4.30031 22.75 5.04953 22.75 5.94801V18.052C22.75 18.9505 22.7501 19.6997 22.6701 20.2945C22.5857 20.9223 22.4 21.4891 21.9445 21.9445C21.4891 22.4 20.9223 22.5857 20.2945 22.6701C19.6997 22.7501 18.9505 22.75 18.052 22.75H17.948C17.0495 22.75 16.3003 22.7501 15.7055 22.6701C15.0777 22.5857 14.5109 22.4 14.0555 21.9445C13.6 21.4891 13.4143 20.9223 13.3299 20.2945C13.2499 19.6997 13.25 18.9505 13.25 18.052V5.94801C13.25 5.04953 13.2499 4.3003 13.3299 3.70552C13.4143 3.07773 13.6 2.51093 14.0555 2.05546C14.5109 1.59999 15.0777 1.41432 15.7055 1.32991C16.3003 1.24995 17.0495 1.24997 17.948 1.25ZM15.9054 2.81654C15.4439 2.87858 15.2464 2.9858 15.1161 3.11612C14.9858 3.24644 14.8786 3.44393 14.8165 3.90539C14.7516 4.38843 14.75 5.03599 14.75 6V18C14.75 18.964 14.7516 19.6116 14.8165 20.0946C14.8786 20.5561 14.9858 20.7536 15.1161 20.8839C15.2464 21.0142 15.4439 21.1214 15.9054 21.1835C16.3884 21.2484 17.036 21.25 18 21.25C18.964 21.25 19.6116 21.2484 20.0946 21.1835C20.5561 21.1214 20.7536 21.0142 20.8839 20.8839C21.0142 20.7536 21.1214 20.5561 21.1835 20.0946C21.2484 19.6116 21.25 18.964 21.25 18V6C21.25 5.03599 21.2484 4.38843 21.1835 3.90539C21.1214 3.44393 21.0142 3.24644 20.8839 3.11612C20.7536 2.9858 20.5561 2.87858 20.0946 2.81654C19.6116 2.7516 18.964 2.75 18 2.75C17.036 2.75 16.3884 2.7516 15.9054 2.81654Z\"/> </g></svg></span>",
+  prev: "<span class=\"reicon-wrap\" aria-hidden=\"true\"><svg class=\"reicon\" xmlns=\"http://www.w3.org/2000/svg\" width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" aria-hidden=\"true\"><g stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"> <path d=\"M20.24 7.22005V16.7901C20.24 18.7501 18.11 19.98 16.41 19L12.26 16.61L8.10996 14.21C6.40996 13.23 6.40996 10.78 8.10996 9.80004L12.26 7.40004L16.41 5.01006C18.11 4.03006 20.24 5.25005 20.24 7.22005Z\"/> <path d=\"M3.76001 18.1801V5.82007\"/> </g></svg></span>",
+  next: "<span class=\"reicon-wrap\" aria-hidden=\"true\"><svg class=\"reicon\" xmlns=\"http://www.w3.org/2000/svg\" width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" aria-hidden=\"true\"><g stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"> <path d=\"M3.76001 7.22005V16.7901C3.76001 18.7501 5.89 19.98 7.59 19L11.74 16.61L15.89 14.21C17.59 13.23 17.59 10.78 15.89 9.80004L11.74 7.40004L7.59 5.01006C5.89 4.03006 3.76001 5.25005 3.76001 7.22005Z\"/> <path d=\"M20.24 18.1801V5.82007\"/> </g></svg></span>",
+  close: "<span class=\"reicon-wrap\" aria-hidden=\"true\"><svg class=\"reicon\" xmlns=\"http://www.w3.org/2000/svg\" width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" aria-hidden=\"true\"><g fill=\"currentColor\"> <path d=\"M18.4697 19.5303C18.7626 19.8232 19.2374 19.8232 19.5303 19.5303C19.8232 19.2374 19.8232 18.7626 19.5303 18.4697L13.0607 12L19.5303 5.53033C19.8232 5.23744 19.8232 4.76256 19.5303 4.46967C19.2374 4.17678 18.7626 4.17678 18.4697 4.46967L12 10.9393L5.53033 4.46967C5.23744 4.17678 4.76256 4.17678 4.46967 4.46967C4.17678 4.76256 4.17678 5.23744 4.46967 5.53033L10.9393 12L4.46967 18.4697C4.17678 18.7626 4.17678 19.2374 4.46967 19.5303C4.76256 19.8232 5.23744 19.8232 5.53033 19.5303L12 13.0607L18.4697 19.5303Z\"/> </g></svg></span>",
+  volOn: "<span class=\"reicon-wrap\" aria-hidden=\"true\"><svg class=\"reicon\" xmlns=\"http://www.w3.org/2000/svg\" width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" aria-hidden=\"true\"><g stroke=\"currentColor\" stroke-width=\"1.5\" fill=\"none\"> <path d=\"M2 10V14C2 16 3 17 5 17H6.43C6.8 17 7.17 17.11 7.49 17.3L10.41 19.13C12.93 20.71 15 19.56 15 16.59V7.41003C15 4.43003 12.93 3.29003 10.41 4.87003L7.49 6.70003C7.17 6.89003 6.8 7.00003 6.43 7.00003H5C3 7.00003 2 8.00003 2 10Z\"/> <path d=\"M18 8C19.78 10.37 19.78 13.63 18 16\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/> <path d=\"M19.83 5.5C22.72 9.35 22.72 14.65 19.83 18.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/> </g></svg></span>",
+  volOff: "<span class=\"reicon-wrap\" aria-hidden=\"true\"><svg class=\"reicon\" xmlns=\"http://www.w3.org/2000/svg\" width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" aria-hidden=\"true\"><g stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"> <path d=\"M5.5 9.99979V13.9998C5.5 15.9998 6.5 16.9998 8.5 16.9998H9.93C10.3 16.9998 10.67 17.1098 10.99 17.2998L13.91 19.1298C16.43 20.7098 18.5 19.5598 18.5 16.5898V7.40979C18.5 4.42979 16.43 3.28979 13.91 4.86979L10.99 6.69979C10.67 6.88979 10.3 6.99979 9.93 6.99979H8.5C6.5 6.99979 5.5 7.99979 5.5 9.99979Z\"/> </g></svg></span>",
+  expand: "<span class=\"reicon-wrap\" aria-hidden=\"true\"><svg class=\"reicon\" xmlns=\"http://www.w3.org/2000/svg\" width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" aria-hidden=\"true\"><g fill=\"currentColor\"> <path d=\"M0.75 3.5C0.75 3.08579 1.08579 2.75 1.5 2.75H7.5C7.91421 2.75 8.25 3.08579 8.25 3.5C8.25 3.91421 7.91421 4.25 7.5 4.25H2.25V9.5C2.25 9.91421 1.91421 10.25 1.5 10.25C1.08579 10.25 0.75 9.91421 0.75 9.5V3.5Z\"/> <path d=\"M15.75 3.5C15.75 3.08579 16.0858 2.75 16.5 2.75H22.5C22.9142 2.75 23.25 3.08579 23.25 3.5V9.5C23.25 9.91421 22.9142 10.25 22.5 10.25C22.0858 10.25 21.75 9.91421 21.75 9.5V4.25H16.5C16.0858 4.25 15.75 3.91421 15.75 3.5Z\"/> <path d=\"M1.5 13.75C1.91421 13.75 2.25 14.0858 2.25 14.5V19.75H7.5C7.91421 19.75 8.25 20.0858 8.25 20.5C8.25 20.9142 7.91421 21.25 7.5 21.25H1.5C1.08579 21.25 0.75 20.9142 0.75 20.5V14.5C0.75 14.0858 1.08579 13.75 1.5 13.75Z\"/> <path d=\"M22.5 13.75C22.9142 13.75 23.25 14.0858 23.25 14.5V20.5C23.25 20.9142 22.9142 21.25 22.5 21.25H16.5C16.0858 21.25 15.75 20.9142 15.75 20.5C15.75 20.0858 16.0858 19.75 16.5 19.75H21.75V14.5C21.75 14.0858 22.0858 13.75 22.5 13.75Z\"/> </g></svg></span>",
+  arrowUp: "<span class=\"reicon-wrap\" aria-hidden=\"true\"><svg class=\"reicon\" xmlns=\"http://www.w3.org/2000/svg\" width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" aria-hidden=\"true\"><g fill=\"currentColor\"> <path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M11.4697 3.46967C11.7626 3.17678 12.2374 3.17678 12.5303 3.46967L18.5303 9.46967C18.8232 9.76256 18.8232 10.2374 18.5303 10.5303C18.2374 10.8232 17.7626 10.8232 17.4697 10.5303L12.75 5.81066L12.75 20C12.75 20.4142 12.4142 20.75 12 20.75C11.5858 20.75 11.25 20.4142 11.25 20L11.25 5.81066L6.53033 10.5303C6.23744 10.8232 5.76256 10.8232 5.46967 10.5303C5.17678 10.2374 5.17678 9.76256 5.46967 9.46967L11.4697 3.46967Z\"/> </g></svg></span>",
+};
 const SPEEDS = [0.75, 0.85, 1.0, 1.1, 1.25];
 const QUEUE_STORAGE_KEY = 'junfeng-audio-queue-v1';
 const VOL_STORAGE_KEY = 'junfeng-audio-vol-v1';
 const POS_STORAGE_KEY = 'junfeng-audio-pos-v1';
+const SUBTITLE_MODE_STORAGE_KEY = 'eng-studio-submode-v2';
+const SUBTITLE_MODES = ['reveal', 'zh_only', 'blind', 'full'];
+const SKIP_ZH_STORAGE_KEY = 'jf-lectures-skip-zh-breakdown';
+
+function getSkipZh() {
+  try { return localStorage.getItem(SKIP_ZH_STORAGE_KEY) === '1'; } catch { return false; }
+}
+function setSkipZh(val) {
+  try { localStorage.setItem(SKIP_ZH_STORAGE_KEY, val ? '1' : '0'); } catch {}
+}
 
 function escHtml(v) {
   return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -52,8 +79,10 @@ const CLOZE_STOPWORDS = new Set([
 const AUDIO_GROUP_LABELS = {
   audio_00_episode_intro: { tab: 'episode_intro', label: '00 冷开场' },
   audio_01_readings: { tab: 'readings', label: '01 双声精读' },
+  audio_01b_vocab_breakdown: { tab: 'vocab_breakdown', label: '01B 词源精讲' },
   audio_02_shadowing: { tab: 'shadowing', label: '02 影子跟读' },
   audio_03_scene_dialogue: { tab: 'dialogue', label: '03 连续剧正片' },
+  audio_03b_zh_breakdown: { tab: 'zh_breakdown', label: '03B 全讲精讲' },
   audio_04_drills: { tab: 'drills', label: '04 交互对练' },
   audio_05_qa_box: { tab: 'qa_box', label: '05 高压盲盒' },
   audio_06_episode_outro: { tab: 'episode_outro', label: '06 片尾彩蛋' },
@@ -336,7 +365,7 @@ function isReducedMotion() {
 }
 
 function eqIndicatorHtml(isPlaying) {
-  return `<span class="eq-bars ${isPlaying ? 'is-playing' : ''}" aria-hidden="true"><i></i><i></i><i></i></span><span class="eq-static-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg></span>`;
+  return `<span class="eq-bars ${isPlaying ? 'is-playing' : ''}" aria-hidden="true"><i></i><i></i><i></i></span><span class="eq-static-icon" aria-hidden="true">${AS_ICONS.volOn}</span>`;
 }
 
 // 6 Distinct Original Abstract Geometric SVG Center Labels (Stage 1–6)
@@ -548,11 +577,38 @@ const engine = {
   drawerEl: null,
   liveRegionEl: null,
   miniHiddenByUser: false,
+  // Shared progressive subtitle state & pop-out floating window
+  cueRegistry: new Map(),
+  subState: {
+    subMode: (() => {
+      try {
+        const s = localStorage.getItem(SUBTITLE_MODE_STORAGE_KEY);
+        return SUBTITLE_MODES.includes(s) ? s : 'reveal';
+      } catch {
+        return 'reveal';
+      }
+    })(),
+    showZh: (() => { try { return localStorage.getItem('eng-studio-zh') !== '0'; } catch { return true; } })(),
+    unlockedTrackUrl: '',
+    unlockedUpToIdx: -1,
+    peekCueIdx: -1,
+    peekEndS: null,
+    peekTrackUrl: '',
+    peekGraceUntil: 0,
+  },
+  popout: {
+    pipWin: null,
+    pipRafId: null,
+    floatEl: null,
+    mode: '',
+    lastRenderKey: '',
+    defaultSpec: null,
+  },
 };
 
 engine.audio.preload = 'none';
 
-const SCENE_ASSET_VER = '7706b2d6';
+const SCENE_ASSET_VER = 'd6a0ee0b';
 const scenesManifestCache = new Map();
 const sceneImgLoaded = new Set();
 const sceneImgPromises = new Map();
@@ -825,6 +881,7 @@ function startRafLoop() {
       engine.lastRafSyncTs = now;
       syncMiniProgress();
       engine.stageListener?.onTick?.(getEffectiveCurrentTime());
+      syncPopoutView(getEffectiveCurrentTime());
       if (tr && tr.group !== 'qa_box') {
         saveTrackPosition(tr.url, ct, engine.audio.duration || tr.duration_s || 0, false);
       }
@@ -905,6 +962,7 @@ function playTrackObject(trackObj, { autoPlay = true, addToQueue = true, startTi
   renderPersistentMini();
   renderQueueDrawer();
   engine.stageListener?.onTrackChange?.(trackObj);
+  syncPopoutView(getEffectiveCurrentTime());
 
   if (autoPlay) {
     engine.audio.play().catch(err => {
@@ -966,9 +1024,17 @@ function playQueueIndex(idx, autoPlay = true, { startTime = null } = {}) {
 }
 
 function playNextInQueue() {
-  if (engine.currentIndex + 1 < engine.queue.length) {
-    playQueueIndex(engine.currentIndex + 1, true);
+  const skipZh = getSkipZh();
+  let nextIdx = engine.currentIndex + 1;
+  while (nextIdx < engine.queue.length) {
+    const cand = engine.queue[nextIdx];
+    if (skipZh && (cand?.group === 'vocab_breakdown' || cand?.group === 'zh_breakdown')) {
+      nextIdx += 1;
+      continue;
+    }
+    playQueueIndex(nextIdx, true);
     announceLive(`下一轨：${currentTrack()?.title || ''}`);
+    return;
   }
 }
 
@@ -1026,10 +1092,18 @@ function manifestToQueueTracks(rawManifest, manifestUrl, doc) {
 
   const epIntro = tr.audio_00_episode_intro;
   if (epIntro?.file) {
+    const url = resolveUrl(epIntro.file);
+    const title = `00 冷开场 · ${epIntro.title || 'Cold Open'}`;
+    registerTrackCues(url, {
+      cues: buildSentenceCuesFromTurns(epIntro.turns || [], { onlyIfLong: true }),
+      title,
+      subtitle: subBase,
+      group: 'episode_intro',
+    });
     out.push({
       id: `${doc.id}:episode_intro`,
-      url: resolveUrl(epIntro.file),
-      title: `00 冷开场 · ${epIntro.title || 'Cold Open'}`,
+      url,
+      title,
       subtitle: subBase,
       docId: doc.id,
       chapterId: cm.chapterId || rawManifest.chapter_id || '',
@@ -1041,10 +1115,19 @@ function manifestToQueueTracks(rawManifest, manifestUrl, doc) {
   }
   const rA = tr.audio_01_readings?.reading_a;
   if (rA?.file) {
+    const url = resolveUrl(rA.file);
+    const title = `01A 精读 · ${rA.title || 'Reading A'}`;
+    const rTurns = rA.turns || [];
+    registerTrackCues(url, {
+      cues: rTurns.length ? buildSentenceCuesFromTurns(rTurns, { onlyIfLong: false }) : (rA.sentences || []),
+      title,
+      subtitle: subBase,
+      group: 'readings',
+    });
     out.push({
       id: `${doc.id}:reading_a`,
-      url: resolveUrl(rA.file),
-      title: `01A 精读 · ${rA.title || 'Reading A'}`,
+      url,
+      title,
       subtitle: subBase,
       docId: doc.id,
       chapterId: cm.chapterId || rawManifest.chapter_id || '',
@@ -1056,10 +1139,19 @@ function manifestToQueueTracks(rawManifest, manifestUrl, doc) {
   }
   const rB = tr.audio_01_readings?.reading_b;
   if (rB?.file) {
+    const url = resolveUrl(rB.file);
+    const title = `01B 精读 · ${rB.title || 'Reading B'}`;
+    const rTurns = rB.turns || [];
+    registerTrackCues(url, {
+      cues: rTurns.length ? buildSentenceCuesFromTurns(rTurns, { onlyIfLong: false }) : (rB.sentences || []),
+      title,
+      subtitle: subBase,
+      group: 'readings',
+    });
     out.push({
       id: `${doc.id}:reading_b`,
-      url: resolveUrl(rB.file),
-      title: `01B 精读 · ${rB.title || 'Reading B'}`,
+      url,
+      title,
       subtitle: subBase,
       docId: doc.id,
       chapterId: cm.chapterId || rawManifest.chapter_id || '',
@@ -1069,12 +1161,44 @@ function manifestToQueueTracks(rawManifest, manifestUrl, doc) {
       duration_s: rB.duration_s || 0,
     });
   }
+  const vbBd = tr.audio_01b_vocab_breakdown;
+  if (vbBd?.file) {
+    const url = resolveUrl(vbBd.file);
+    const title = `01B 词源精讲 · ${vbBd.title || '词源词根串讲'}`;
+    registerTrackCues(url, {
+      cues: vbBd.turns || [],
+      sections: vbBd.sections || [],
+      title,
+      subtitle: subBase,
+      group: 'vocab_breakdown',
+    });
+    out.push({
+      id: `${doc.id}:vocab_breakdown`,
+      url,
+      title,
+      subtitle: subBase,
+      docId: doc.id,
+      chapterId: cm.chapterId || rawManifest.chapter_id || '',
+      stage,
+      group: 'vocab_breakdown',
+      subKey: 'vocab_breakdown',
+      duration_s: vbBd.duration_s || 0,
+    });
+  }
   const shSlow = tr.audio_02_shadowing?.slow_chunked;
   if (shSlow?.file) {
+    const url = resolveUrl(shSlow.file);
+    const title = `02 跟读 · 慢速意群断句 (${shSlow.speed || 0.85}x)`;
+    registerTrackCues(url, {
+      cues: shSlow.chunks || [],
+      title,
+      subtitle: subBase,
+      group: 'shadowing',
+    });
     out.push({
       id: `${doc.id}:slow_chunked`,
-      url: resolveUrl(shSlow.file),
-      title: `02 跟读 · 慢速意群断句 (${shSlow.speed || 0.85}x)`,
+      url,
+      title,
       subtitle: subBase,
       docId: doc.id,
       chapterId: cm.chapterId || rawManifest.chapter_id || '',
@@ -1086,10 +1210,19 @@ function manifestToQueueTracks(rawManifest, manifestUrl, doc) {
   }
   const shNat = tr.audio_02_shadowing?.natural_flow;
   if (shNat?.file) {
+    const url = resolveUrl(shNat.file);
+    const title = `02 跟读 · 自然流利连读 (${shNat.speed || 1.0}x)`;
+    const natCues = shNat.chunks?.length ? shNat.chunks : (shNat.text ? buildShadowingNaturalCues(shNat, shSlow) : []);
+    registerTrackCues(url, {
+      cues: natCues,
+      title,
+      subtitle: subBase,
+      group: 'shadowing',
+    });
     out.push({
       id: `${doc.id}:natural_flow`,
-      url: resolveUrl(shNat.file),
-      title: `02 跟读 · 自然流利连读 (${shNat.speed || 1.0}x)`,
+      url,
+      title,
       subtitle: subBase,
       docId: doc.id,
       chapterId: cm.chapterId || rawManifest.chapter_id || '',
@@ -1101,10 +1234,18 @@ function manifestToQueueTracks(rawManifest, manifestUrl, doc) {
   }
   const dlg = tr.audio_03_scene_dialogue;
   if (dlg?.file) {
+    const url = resolveUrl(dlg.file);
+    const title = `03 连续剧正片 · ${dlg.scenario || cm.scenarioZh || 'Scene Dialogue'}`;
+    registerTrackCues(url, {
+      cues: dlg.turns || [],
+      title,
+      subtitle: subBase,
+      group: 'dialogue',
+    });
     out.push({
       id: `${doc.id}:dialogue`,
-      url: resolveUrl(dlg.file),
-      title: `03 连续剧正片 · ${dlg.scenario || cm.scenarioZh || 'Scene Dialogue'}`,
+      url,
+      title,
       subtitle: subBase,
       docId: doc.id,
       chapterId: cm.chapterId || rawManifest.chapter_id || '',
@@ -1114,12 +1255,48 @@ function manifestToQueueTracks(rawManifest, manifestUrl, doc) {
       duration_s: dlg.duration_s || 0,
     });
   }
+  const zhBd = tr.audio_03b_zh_breakdown;
+  if (zhBd?.file) {
+    const url = resolveUrl(zhBd.file);
+    const title = `03B 全讲精讲 · ${zhBd.title || '全讲拉片精讲'}`;
+    registerTrackCues(url, {
+      cues: zhBd.turns || [],
+      sections: zhBd.sections || [],
+      title,
+      subtitle: subBase,
+      group: 'zh_breakdown',
+    });
+    out.push({
+      id: `${doc.id}:zh_breakdown`,
+      url,
+      title,
+      subtitle: subBase,
+      docId: doc.id,
+      chapterId: cm.chapterId || rawManifest.chapter_id || '',
+      stage,
+      group: 'zh_breakdown',
+      subKey: 'zh_breakdown',
+      duration_s: zhBd.duration_s || 0,
+    });
+  }
   const dr = tr.audio_04_drills;
   if (dr?.file) {
+    const url = resolveUrl(dr.file);
+    const title = `04 交互对练 · ${(dr.items || []).length} 组 × ${dr.repeat_pause_s || 4}s 留白`;
+    registerTrackCues(url, {
+      cues: (dr.items || []).map(it => ({
+        ...it,
+        start_s: it.play1_start_s ?? 0,
+        end_s: it.play2_end_s ?? ((it.play1_start_s ?? 0) + 6),
+      })),
+      title,
+      subtitle: subBase,
+      group: 'drills',
+    });
     out.push({
       id: `${doc.id}:drills`,
-      url: resolveUrl(dr.file),
-      title: `04 交互对练 · ${(dr.items || []).length} 组 × ${dr.repeat_pause_s || 4}s 留白`,
+      url,
+      title,
       subtitle: subBase,
       docId: doc.id,
       chapterId: cm.chapterId || rawManifest.chapter_id || '',
@@ -1131,10 +1308,18 @@ function manifestToQueueTracks(rawManifest, manifestUrl, doc) {
   }
   const epOutro = tr.audio_06_episode_outro;
   if (epOutro?.file) {
+    const url = resolveUrl(epOutro.file);
+    const title = `06 片尾彩蛋 · ${epOutro.title || 'Outro & Preview'}`;
+    registerTrackCues(url, {
+      cues: buildSentenceCuesFromTurns(epOutro.turns || [], { onlyIfLong: true }),
+      title,
+      subtitle: subBase,
+      group: 'episode_outro',
+    });
     out.push({
       id: `${doc.id}:episode_outro`,
-      url: resolveUrl(epOutro.file),
-      title: `06 片尾彩蛋 · ${epOutro.title || 'Outro & Preview'}`,
+      url,
+      title,
       subtitle: subBase,
       docId: doc.id,
       chapterId: cm.chapterId || rawManifest.chapter_id || '',
@@ -1145,6 +1330,609 @@ function manifestToQueueTracks(rawManifest, manifestUrl, doc) {
     });
   }
   return out;
+}
+
+// ---------- Pop-Out / Floating Subtitle Mini Box (Document PiP + Draggable Fallback) ----------
+const SUBMODE_LABELS = {
+  reveal: '先听后显',
+  zh_only: '藏英看中',
+  blind: '盲听',
+  full: '全文',
+};
+
+function registerTrackCues(url, meta) {
+  if (!url) return;
+  const prev = engine.cueRegistry.get(url) || {};
+  engine.cueRegistry.set(url, {
+    ...prev,
+    ...meta,
+    cues: Array.isArray(meta?.cues) ? meta.cues : (prev.cues || []),
+    vocabIndex: meta?.vocabIndex !== undefined ? meta.vocabIndex : (prev.vocabIndex || null),
+  });
+}
+
+function isPopoutOpen() {
+  return Boolean((engine.popout.pipWin && !engine.popout.pipWin.closed) || engine.popout.floatEl?.isConnected);
+}
+
+function findActiveCueIndexInList(cues, t, { loaded = true, padEnd = 0.14 } = {}) {
+  if (!cues || !cues.length) return -1;
+  for (let i = 0; i < cues.length; i++) {
+    const s = cues[i].start_s ?? 0;
+    const e = cues[i].end_s ?? 9999;
+    const nextS = (i + 1 < cues.length) ? (cues[i + 1].start_s ?? e) : (e + padEnd);
+    const upper = Math.max(s + 0.05, Math.min(e + padEnd, nextS));
+    if (t >= s - 0.05 && t < upper) {
+      return i;
+    }
+  }
+  for (let i = 0; i < cues.length; i++) {
+    if (t >= (cues[i].start_s ?? 0) - 0.05 && t <= (cues[i].end_s ?? 9999) + padEnd) {
+      return i;
+    }
+  }
+  if (loaded && t > 0) {
+    let lastBefore = 0;
+    for (let i = 0; i < cues.length; i++) {
+      if ((cues[i].start_s ?? 0) <= t) lastBefore = i;
+    }
+    return lastBefore;
+  }
+  return 0;
+}
+
+function getPopoutTrackContext() {
+  const tr = currentTrack();
+  const def = engine.popout.defaultSpec;
+  const target = tr?.url ? tr : (def?.url ? def : null);
+  if (!target?.url) return null;
+  const reg = engine.cueRegistry.get(target.url) || {};
+  const cues = reg.cues?.length ? reg.cues : (def?.url === target.url && Array.isArray(def.cues) ? def.cues : []);
+  return {
+    url: target.url,
+    title: reg.title || target.title || 'Meridian Audio',
+    subtitle: reg.subtitle || target.subtitle || '',
+    group: reg.group || target.group || '',
+    duration_s: target.duration_s || 0,
+    cues,
+    vocabIndex: reg.vocabIndex || null,
+    trackObj: target,
+    loaded: Boolean(tr?.url && tr.url === target.url),
+  };
+}
+
+function syncPopoutButtonsState() {
+  const open = isPopoutOpen();
+  const stageBtn = document.getElementById('stage-popout-btn');
+  if (stageBtn) {
+    stageBtn.classList.toggle('is-on', open);
+    stageBtn.innerHTML = open ? `${AS_ICONS.expand} 收起小窗` : `${AS_ICONS.expand} 悬浮小窗`;
+  }
+  const miniBtn = engine.miniEl?.querySelector('#pmini-popout');
+  if (miniBtn) miniBtn.classList.toggle('active', open);
+}
+
+function buildPopoutCssText() {
+  const cs = getComputedStyle(document.documentElement);
+  const v = (name, fb) => cs.getPropertyValue(name).trim() || fb;
+  return `
+    :root {
+      --bg: ${v('--bg', '#111215')};
+      --surface: ${v('--surface', '#181a1f')};
+      --surface2: ${v('--surface2', '#20232a')};
+      --line: ${v('--line', 'rgba(255,255,255,0.12)')};
+      --ink: ${v('--ink', '#e8e3d8')};
+      --muted: ${v('--muted', '#9ca3af')};
+      --amber: ${v('--amber', '#f59e0b')};
+      --amber-dim: ${v('--amber-dim', 'rgba(245,158,11,0.4)')};
+      --amber-soft: ${v('--amber-soft', 'rgba(245,158,11,0.12)')};
+      --eng-teal: ${v('--eng-teal', '#38d9c0')};
+      --eng-teal-soft: ${v('--eng-teal-soft', 'rgba(56,217,192,0.12)')};
+      --vocab-hl: ${v('--vocab-hl', '#38d9c0')};
+      --vocab-hl-bg: ${v('--vocab-hl-bg', 'rgba(56,217,192,0.13)')};
+      --sans: ${v('--sans', 'system-ui, sans-serif')};
+      --serif: ${v('--serif', 'Georgia, serif')};
+      --mono: ${v('--mono', 'ui-monospace, monospace')};
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; height: 100%;
+      background: var(--bg); color: var(--ink);
+      font-family: var(--sans); font-size: 13px;
+      overflow: hidden;
+    }
+    .popout-shell {
+      height: 100%; display: flex; flex-direction: column;
+      background: var(--surface);
+    }
+    .popout-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 7px 10px; border-bottom: 1px solid var(--line);
+      background: var(--surface2); font-family: var(--mono); font-size: 11px;
+    }
+    .popout-title {
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+      color: var(--ink); font-weight: 600; flex: 1; min-width: 0;
+    }
+    .popout-head-btns { display: inline-flex; gap: 4px; flex-shrink: 0; }
+    .popout-pill {
+      padding: 2px 7px; border: 1px solid var(--line); border-radius: 6px;
+      background: var(--bg); color: var(--muted); font-family: var(--mono);
+      font-size: 10.5px; cursor: pointer;
+    }
+    .popout-pill:hover, .popout-pill.is-on {
+      border-color: var(--eng-teal); color: var(--eng-teal); background: var(--eng-teal-soft);
+    }
+    .popout-body {
+      flex: 1; overflow-y: auto; padding: 10px 12px;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .popout-prev {
+      padding: 7px 9px; border-radius: 8px;
+      background: var(--surface2); border-left: 2.5px solid var(--eng-teal);
+      font-size: 12.5px; line-height: 1.5;
+    }
+    .popout-prev-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      font-family: var(--mono); font-size: 10px; color: var(--eng-teal); margin-bottom: 3px;
+    }
+    .popout-prev-zh, .popout-now-zh {
+      margin-top: 3px; font-size: 12px; color: var(--muted); line-height: 1.45;
+    }
+    .popout-now {
+      padding: 9px 10px; border-radius: 8px;
+      border: 1px solid var(--line); background: var(--bg);
+      font-family: var(--serif); font-size: 14.5px; line-height: 1.55;
+    }
+    .popout-now.is-peeked {
+      border-color: var(--eng-teal); box-shadow: inset 3px 0 0 var(--eng-teal);
+    }
+    .popout-now-meta {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      font-family: var(--mono); font-size: 10.5px; color: var(--amber); margin-bottom: 4px;
+    }
+    .popout-listen-row {
+      display: flex; align-items: center; gap: 7px;
+      font-family: var(--sans); font-size: 12.5px; color: var(--muted);
+    }
+    .popout-dot {
+      width: 7px; height: 7px; border-radius: 50%; background: var(--eng-teal);
+      flex-shrink: 0; animation: pulse 1.3s ease-in-out infinite;
+    }
+    @keyframes pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.4; transform: scale(0.8); } }
+    .popout-prog {
+      height: 2px; width: 100%; border-radius: 999px;
+      background: var(--line); overflow: hidden; margin-top: 7px;
+    }
+    .popout-prog-fill {
+      height: 100%; width: 0%; background: var(--eng-teal); transition: width 90ms linear;
+    }
+    .popout-hints {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 5px;
+      margin-top: 7px; font-family: var(--sans); font-size: 11px; color: var(--muted);
+    }
+    .popout-chip {
+      padding: 1px 6px; border-radius: 4px;
+      background: var(--vocab-hl-bg); color: var(--vocab-hl);
+      border: 1px solid var(--eng-teal-soft); font-family: var(--mono); font-size: 11px;
+    }
+    .popout-zh-only {
+      font-family: var(--sans); font-size: 14.5px; line-height: 1.58; color: var(--ink);
+    }
+    .popout-controls {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      padding: 7px 10px; border-top: 1px solid var(--line); background: var(--surface2);
+    }
+    .popout-ctl-group { display: inline-flex; align-items: center; gap: 4px; }
+    .popout-btn {
+      padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px;
+      background: var(--bg); color: var(--ink); font-family: var(--mono);
+      font-size: 11px; cursor: pointer;
+    }
+    .popout-btn:hover { border-color: var(--amber-dim); color: var(--amber); }
+    .popout-btn.is-primary {
+      border-color: var(--amber); background: var(--amber-soft); color: var(--amber); font-weight: 600;
+    }
+    .popout-btn.is-peek {
+      border-color: var(--eng-teal); color: var(--eng-teal);
+    }
+    .popout-btn.is-peek.active {
+      background: var(--eng-teal); color: #0c1211; font-weight: 600;
+    }
+    .vocab-hl { color: var(--vocab-hl); background: var(--vocab-hl-bg); border-radius: 3px; padding: 0 2px; }
+  `;
+}
+
+function buildPopoutShellHtml(isFloat = false) {
+  return `
+    <div class="popout-shell">
+      <div class="popout-head">
+        <span class="popout-title" id="po-title">Meridian Audio</span>
+        <div class="popout-head-btns">
+          <button type="button" class="popout-pill" id="po-mode" title="切换字幕模式"></button>
+          <button type="button" class="popout-pill" id="po-zh" title="开关中文">中</button>
+          ${isFloat ? `<button type="button" class="popout-pill" id="po-close" title="关闭悬浮小窗">${AS_ICONS.close}</button>` : ''}
+        </div>
+      </div>
+      <div class="popout-body" id="po-body"></div>
+      <div class="popout-controls">
+        <div class="popout-ctl-group">
+          <button type="button" class="popout-btn" id="po-prev" title="上一句">${AS_ICONS.prev}</button>
+          <button type="button" class="popout-btn is-primary" id="po-play" title="播放/暂停">${AS_ICONS.play}</button>
+          <button type="button" class="popout-btn" id="po-next" title="下一句">${AS_ICONS.next}</button>
+          <button type="button" class="popout-btn is-peek" id="po-peek" title="偷看并重听本句 (R)">👁 偷看</button>
+        </div>
+        <div class="popout-ctl-group">
+          <button type="button" class="popout-btn" id="po-speed" title="切换倍速">${engine.speed}x</button>
+        </div>
+      </div>
+    </div>`;
+}
+
+function getPopoutDoc() {
+  if (engine.popout.pipWin && !engine.popout.pipWin.closed) return engine.popout.pipWin.document;
+  if (engine.popout.floatEl?.isConnected) return engine.popout.floatEl;
+  return null;
+}
+
+function popoutAction(action) {
+  const ctx = getPopoutTrackContext();
+  const s = engine.subState;
+  const cues = ctx?.cues || [];
+  const t = ctx?.loaded ? getEffectiveCurrentTime() : 0;
+  const curIdx = cues.length ? findActiveCueIndexInList(cues, t, { loaded: ctx.loaded }) : 0;
+
+  if (action === 'playPause') {
+    if (!ctx?.loaded && ctx?.trackObj) {
+      playTrackObject(ctx.trackObj, { autoPlay: true, addToQueue: true });
+    } else if (engine.audio.paused) {
+      engine.audio.play().catch(() => {});
+    } else {
+      engine.audio.pause();
+    }
+  } else if (action === 'prevCue' || action === 'nextCue') {
+    if (!ctx || !cues.length) return;
+    const delta = action === 'prevCue' ? -1 : 1;
+    const nextIdx = Math.max(0, Math.min(cues.length - 1, curIdx + delta));
+    const cue = cues[nextIdx];
+    s.peekCueIdx = -1;
+    s.peekEndS = null;
+    s.peekTrackUrl = '';
+    s.peekGraceUntil = 0;
+    const st = cue?.start_s ?? 0;
+    if (!ctx.loaded) {
+      playTrackObject(ctx.trackObj, { autoPlay: true, addToQueue: true, startTime: st });
+    } else {
+      engine.pendingResumeTime = null;
+      try { engine.audio.currentTime = st; } catch {}
+      if (engine.audio.paused) engine.audio.play().catch(() => {});
+    }
+  } else if (action === 'replayPrev') {
+    if (!ctx || curIdx <= 0 || !cues[curIdx - 1]) return;
+    const st = cues[curIdx - 1].start_s ?? 0;
+    s.peekCueIdx = -1;
+    if (!ctx.loaded) {
+      playTrackObject(ctx.trackObj, { autoPlay: true, addToQueue: true, startTime: st });
+    } else {
+      engine.pendingResumeTime = null;
+      try { engine.audio.currentTime = st; } catch {}
+      if (engine.audio.paused) engine.audio.play().catch(() => {});
+    }
+  } else if (action === 'peekCue') {
+    if (!ctx || !cues.length) return;
+    const idx = Math.max(0, Math.min(cues.length - 1, curIdx));
+    const cue = cues[idx];
+    s.peekCueIdx = idx;
+    s.peekTrackUrl = ctx.url;
+    s.peekEndS = Number.isFinite(cue?.end_s) ? cue.end_s : null;
+    s.peekGraceUntil = Date.now() + 500;
+    const st = cue?.start_s ?? 0;
+    if (!ctx.loaded) {
+      playTrackObject(ctx.trackObj, { autoPlay: true, addToQueue: true, startTime: st });
+    } else {
+      engine.pendingResumeTime = null;
+      try { engine.audio.currentTime = st; } catch {}
+      if (engine.audio.paused) engine.audio.play().catch(() => {});
+    }
+  } else if (action === 'cycleMode') {
+    const idx = SUBTITLE_MODES.indexOf(s.subMode);
+    const next = SUBTITLE_MODES[(idx + 1) % SUBTITLE_MODES.length];
+    s.subMode = next;
+    try { localStorage.setItem(SUBTITLE_MODE_STORAGE_KEY, next); } catch {}
+    s.peekCueIdx = -1;
+    if (next === 'reveal' && ctx) {
+      s.unlockedTrackUrl = ctx.url;
+      s.unlockedUpToIdx = curIdx > 0 ? curIdx - 1 : -1;
+    }
+  } else if (action === 'toggleZh') {
+    s.showZh = !s.showZh;
+    try { localStorage.setItem('eng-studio-zh', s.showZh ? '1' : '0'); } catch {}
+  } else if (action === 'cycleSpeed') {
+    const idx = SPEEDS.indexOf(engine.speed);
+    engine.speed = SPEEDS[(idx + 1) % SPEEDS.length];
+    if (currentTrack()?.group !== 'qa_box') engine.audio.playbackRate = engine.speed;
+    saveQueueState();
+    renderPersistentMini();
+    engine.stageListener?.onSpeedChange?.(engine.speed);
+  }
+
+  engine.popout.lastRenderKey = '';
+  engine.stageListener?.onSubStateSync?.();
+  syncPopoutView(getEffectiveCurrentTime());
+}
+
+function bindPopoutDom(root, winForKeys = null) {
+  if (!root) return;
+  root.querySelector('#po-play')?.addEventListener('click', () => popoutAction('playPause'));
+  root.querySelector('#po-prev')?.addEventListener('click', () => popoutAction('prevCue'));
+  root.querySelector('#po-next')?.addEventListener('click', () => popoutAction('nextCue'));
+  root.querySelector('#po-peek')?.addEventListener('click', () => popoutAction('peekCue'));
+  root.querySelector('#po-mode')?.addEventListener('click', () => popoutAction('cycleMode'));
+  root.querySelector('#po-zh')?.addEventListener('click', () => popoutAction('toggleZh'));
+  root.querySelector('#po-speed')?.addEventListener('click', () => popoutAction('cycleSpeed'));
+  root.querySelector('#po-close')?.addEventListener('click', closePopoutBox);
+  if (winForKeys) {
+    winForKeys.document.addEventListener('keydown', e => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === 'r' || e.key === 'R') { e.preventDefault(); popoutAction('peekCue'); }
+      else if (e.key === ' ') { e.preventDefault(); popoutAction('playPause'); }
+      else if (e.key === '[') { e.preventDefault(); popoutAction('prevCue'); }
+      else if (e.key === ']') { e.preventDefault(); popoutAction('nextCue'); }
+    });
+  }
+}
+
+function syncPopoutView(t = getEffectiveCurrentTime()) {
+  const root = getPopoutDoc();
+  if (!root) return;
+  const ctx = getPopoutTrackContext();
+  const s = engine.subState;
+  const q = sel => root.querySelector(sel);
+
+  const playBtn = q('#po-play');
+  if (playBtn) playBtn.innerHTML = engine.isPlaying ? AS_ICONS.pause : AS_ICONS.play;
+  const modeBtn = q('#po-mode');
+  if (modeBtn) modeBtn.textContent = SUBMODE_LABELS[s.subMode] || '先听后显';
+  const zhBtn = q('#po-zh');
+  if (zhBtn) zhBtn.classList.toggle('is-on', s.showZh);
+  const spdBtn = q('#po-speed');
+  if (spdBtn) spdBtn.textContent = `${engine.speed}x`;
+
+  if (!ctx) {
+    if (engine.popout.lastRenderKey !== 'empty') {
+      engine.popout.lastRenderKey = 'empty';
+      setTextIfChanged(q('#po-title'), 'Meridian Audio');
+      const body = q('#po-body');
+      if (body) body.innerHTML = `<div class="popout-now"><div class="popout-listen-row">暂无音轨，请先打开一讲英语课程并点击播放。</div></div>`;
+    }
+    return;
+  }
+
+  setTextIfChanged(q('#po-title'), ctx.title);
+  if (ctx.url !== s.unlockedTrackUrl) {
+    s.unlockedTrackUrl = ctx.url;
+    s.unlockedUpToIdx = -1;
+  }
+
+  const cues = ctx.cues || [];
+  const activeIdx = cues.length ? findActiveCueIndexInList(cues, ctx.loaded ? t : 0, { loaded: ctx.loaded }) : -1;
+
+  if (s.subMode === 'reveal' && ctx.loaded && cues.length && activeIdx > 0 && activeIdx - 1 > s.unlockedUpToIdx) {
+    s.unlockedUpToIdx = activeIdx - 1;
+  }
+  if (s.peekCueIdx >= 0) {
+    if (!ctx.loaded || ctx.url !== s.peekTrackUrl) {
+      s.peekCueIdx = -1;
+    } else if (Date.now() >= s.peekGraceUntil) {
+      if ((activeIdx >= 0 && activeIdx !== s.peekCueIdx) || (s.peekEndS != null && t > s.peekEndS + 0.18 && engine.isPlaying)) {
+        s.peekCueIdx = -1;
+      }
+    }
+  }
+
+  const peekBtn = q('#po-peek');
+  if (peekBtn) {
+    peekBtn.classList.toggle('active', s.peekCueIdx >= 0);
+    peekBtn.textContent = s.subMode === 'full' ? '↺ 重听' : '👁 偷看';
+  }
+
+  const cue = activeIdx >= 0 ? cues[activeIdx] : null;
+  const isUnlocked = s.subMode !== 'reveal' || activeIdx <= s.unlockedUpToIdx;
+  const isPeeked = activeIdx >= 0 && s.peekCueIdx === activeIdx;
+  const renderKey = `${ctx.url}|${activeIdx}|${s.subMode}|${s.showZh ? 1 : 0}|${isUnlocked ? 1 : 0}|${isPeeked ? 1 : 0}|${s.unlockedUpToIdx}`;
+
+  if (engine.popout.lastRenderKey !== renderKey) {
+    engine.popout.lastRenderKey = renderKey;
+    const body = q('#po-body');
+    if (body) {
+      if (!cue) {
+        body.innerHTML = `<div class="popout-now"><div class="popout-listen-row">当前音轨暂无分句字幕，可直接使用下方控制按钮。</div></div>`;
+      } else {
+        const esc = engine.helpers?.esc || escHtml;
+        const vIdx = ctx.vocabIndex || null;
+        let prevHtml = '';
+        if (s.subMode === 'reveal' && activeIdx > 0 && cues[activeIdx - 1]) {
+          const prevCue = cues[activeIdx - 1];
+          const pText = prevCue.prompt_text ? `${prevCue.prompt_text} → ${prevCue.text || ''}` : (prevCue.text || '');
+          const pZh = prevCue.prompt_text_zh ? `${prevCue.prompt_text_zh} → ${prevCue.text_zh || ''}` : (prevCue.text_zh || '');
+          const pEnRes = renderEnWithVocab(pText, vIdx, { wordReveal: false, esc });
+          const pZhHtml = s.showZh && pZh ? renderZhWithVocab(pZh, pEnRes.matchedIds, vIdx, esc) : '';
+          prevHtml = `
+            <div class="popout-prev">
+              <div class="popout-prev-head">
+                <span>✓ 刚听完核对${prevCue.speaker ? ` · ${esc(speakerDisplayName(prevCue.speaker))}` : ''}</span>
+                <button type="button" class="popout-pill" id="po-replay-prev">↺ 重听上句</button>
+              </div>
+              <div>${pEnRes.html}</div>
+              ${pZhHtml ? `<div class="popout-prev-zh">${pZhHtml}</div>` : ''}
+            </div>`;
+        }
+
+        const cText = cue.prompt_text ? `${cue.prompt_text} → ${cue.text || ''}` : (cue.text || '');
+        const cZh = cue.prompt_text_zh ? `${cue.prompt_text_zh} → ${cue.text_zh || ''}` : (cue.text_zh || '');
+        const enRes = renderEnWithVocab(cText, vIdx, { wordReveal: false, esc });
+        const metaLine = `<div class="popout-now-meta"><span>${cue.speaker ? esc(speakerDisplayName(cue.speaker)) : 'NOW'}</span><span>${activeIdx + 1} / ${cues.length} · ${fmtTime(cue.start_s ?? 0)}</span></div>`;
+
+        let nowInner = '';
+        if (s.subMode === 'reveal' && !isUnlocked && !isPeeked) {
+          const hints = [];
+          const seen = new Set();
+          if (vIdx) {
+            for (const vid of enRes.matchedIds) {
+              const entry = vIdx.byId.get(vid);
+              if (!entry || (entry.tier !== 'core' && entry.tier !== 'inline')) continue;
+              const k = String(entry.en || '').toLowerCase();
+              if (!k || seen.has(k)) continue;
+              seen.add(k);
+              hints.push(entry.en);
+              if (hints.length >= 3) break;
+            }
+          }
+          const hintsHtml = hints.length ? `<div class="popout-hints"><span>提示词:</span>${hints.map(w => `<span class="popout-chip">${esc(w)}</span>`).join('')}</div>` : '';
+          nowInner = `
+            ${metaLine}
+            <div class="popout-listen-row"><span class="popout-dot"></span><span>${ctx.loaded && engine.isPlaying ? '正在聆听 · 播完自动揭晓核对' : '准备聆听 · 听完自动揭晓'}</span></div>
+            <div class="popout-prog"><div class="popout-prog-fill" id="po-prog-fill"></div></div>
+            ${hintsHtml}`;
+        } else if (s.subMode === 'zh_only' && !isPeeked) {
+          nowInner = `
+            ${metaLine}
+            <div class="popout-zh-only">${cZh ? esc(cZh) : '（本句无中文翻译，专注聆听原声，按 R 偷看英文）'}</div>
+            <div class="popout-prog"><div class="popout-prog-fill" id="po-prog-fill"></div></div>`;
+        } else if (s.subMode === 'blind' && !isPeeked) {
+          nowInner = `
+            ${metaLine}
+            <div class="popout-listen-row"><span class="popout-dot"></span><span>盲听中 · 按 R 或点「👁 偷看」临时查看本句</span></div>
+            <div class="popout-prog"><div class="popout-prog-fill" id="po-prog-fill"></div></div>`;
+        } else {
+          const zhHtml = s.showZh && cZh ? `<div class="popout-now-zh">${renderZhWithVocab(cZh, enRes.matchedIds, vIdx, esc)}</div>` : '';
+          nowInner = `${metaLine}<div>${enRes.html}</div>${zhHtml}`;
+        }
+
+        body.innerHTML = `${prevHtml}<div class="popout-now ${isPeeked ? 'is-peeked' : ''}">${nowInner}</div>`;
+        body.querySelector('#po-replay-prev')?.addEventListener('click', () => popoutAction('replayPrev'));
+      }
+    }
+  }
+
+  const fill = q('#po-prog-fill');
+  if (fill && cue) {
+    const start = cue.start_s ?? 0;
+    const span = Math.max(0.25, (cue.end_s ?? (start + 2)) - start);
+    const pct = ctx.loaded ? Math.max(0, Math.min(100, ((t - start) / span) * 100)) : 0;
+    fill.style.width = `${pct.toFixed(1)}%`;
+  }
+}
+
+function closePopoutBox() {
+  if (engine.popout.pipRafId && engine.popout.pipWin) {
+    try { engine.popout.pipWin.cancelAnimationFrame(engine.popout.pipRafId); } catch {}
+  }
+  engine.popout.pipRafId = null;
+  if (engine.popout.pipWin && !engine.popout.pipWin.closed) {
+    try { engine.popout.pipWin.close(); } catch {}
+  }
+  engine.popout.pipWin = null;
+  if (engine.popout.floatEl) {
+    engine.popout.floatEl.remove();
+    engine.popout.floatEl = null;
+  }
+  engine.popout.mode = '';
+  engine.popout.lastRenderKey = '';
+  syncPopoutButtonsState();
+}
+
+function openInPageFloatBox() {
+  closePopoutBox();
+  const el = document.createElement('aside');
+  el.className = 'studio-float-box';
+  el.id = 'studio-float-box';
+  el.setAttribute('aria-label', '悬浮听力字幕小窗');
+  el.innerHTML = buildPopoutShellHtml(true);
+  document.body.appendChild(el);
+
+  const head = el.querySelector('.popout-head');
+  if (head) {
+    let dragging = false;
+    let startX = 0, startY = 0, baseLeft = 0, baseTop = 0;
+    head.addEventListener('pointerdown', e => {
+      if (e.target.closest('button')) return;
+      dragging = true;
+      const rect = el.getBoundingClientRect();
+      startX = e.clientX;
+      startY = e.clientY;
+      baseLeft = rect.left;
+      baseTop = rect.top;
+      el.style.right = 'auto';
+      el.style.bottom = 'auto';
+      el.style.left = `${baseLeft}px`;
+      el.style.top = `${baseTop}px`;
+      try { head.setPointerCapture?.(e.pointerId); } catch {}
+    });
+    head.addEventListener('pointermove', e => {
+      if (!dragging) return;
+      const maxX = Math.max(8, window.innerWidth - el.offsetWidth - 8);
+      const maxY = Math.max(8, window.innerHeight - el.offsetHeight - 8);
+      const nextX = Math.max(8, Math.min(maxX, baseLeft + (e.clientX - startX)));
+      const nextY = Math.max(8, Math.min(maxY, baseTop + (e.clientY - startY)));
+      el.style.left = `${nextX}px`;
+      el.style.top = `${nextY}px`;
+    });
+    const stopDrag = () => { dragging = false; };
+    head.addEventListener('pointerup', stopDrag);
+    head.addEventListener('pointercancel', stopDrag);
+  }
+
+  engine.popout.floatEl = el;
+  engine.popout.mode = 'float';
+  engine.popout.lastRenderKey = '';
+  bindPopoutDom(el, null);
+  syncPopoutView(getEffectiveCurrentTime());
+  syncPopoutButtonsState();
+}
+
+async function openPopoutBox({ preferInPage = false } = {}) {
+  if (!preferInPage && window.documentPictureInPicture?.requestWindow) {
+    try {
+      const pipWin = await window.documentPictureInPicture.requestWindow({ width: 440, height: 270 });
+      closePopoutBox();
+      const style = pipWin.document.createElement('style');
+      style.textContent = buildPopoutCssText();
+      pipWin.document.head.appendChild(style);
+      pipWin.document.title = 'Meridian 悬浮听力';
+      pipWin.document.body.innerHTML = buildPopoutShellHtml(false);
+      engine.popout.pipWin = pipWin;
+      engine.popout.mode = 'pip';
+      engine.popout.lastRenderKey = '';
+      bindPopoutDom(pipWin.document, pipWin);
+      pipWin.addEventListener('pagehide', () => {
+        if (engine.popout.pipWin === pipWin) closePopoutBox();
+      }, { once: true });
+
+      let lastTs = 0;
+      const pipTick = now => {
+        if (engine.popout.pipWin !== pipWin || pipWin.closed) return;
+        if (now - lastTs >= 100) {
+          lastTs = now;
+          if (engine.isPlaying) syncPopoutView(getEffectiveCurrentTime());
+        }
+        engine.popout.pipRafId = pipWin.requestAnimationFrame(pipTick);
+      };
+      engine.popout.pipRafId = pipWin.requestAnimationFrame(pipTick);
+
+      syncPopoutView(getEffectiveCurrentTime());
+      syncPopoutButtonsState();
+      return;
+    } catch {
+      // Fallback to in-page draggable floating box
+    }
+  }
+  openInPageFloatBox();
+}
+
+function togglePopoutBox() {
+  if (isPopoutOpen()) closePopoutBox();
+  else openPopoutBox();
 }
 
 async function loadStageIntoQueue(track, helpers) {
@@ -1231,11 +2019,11 @@ function renderPersistentMini() {
 
     <div class="pmini-center">
       <div class="pmini-controls">
-        <button type="button" class="pmini-icon-btn" id="pmini-prev" aria-label="上一轨" title="上一轨">⏮</button>
+        <button type="button" class="pmini-icon-btn" id="pmini-prev" aria-label="上一轨" title="上一轨">${AS_ICONS.prev}</button>
         <button type="button" class="pmini-icon-btn" id="pmini-back5" aria-label="后退 5 秒" title="后退 5 秒">-5s</button>
-        <button type="button" class="pmini-play-btn" id="pmini-play" aria-label="${engine.isPlaying ? '暂停' : '播放'}">${engine.isPlaying ? '❚❚' : '▶'}</button>
+        <button type="button" class="pmini-play-btn" id="pmini-play" aria-label="${engine.isPlaying ? '暂停' : '播放'}">${engine.isPlaying ? AS_ICONS.pause : AS_ICONS.play}</button>
         <button type="button" class="pmini-icon-btn" id="pmini-fwd5" aria-label="前进 5 秒" title="前进 5 秒">+5s</button>
-        <button type="button" class="pmini-icon-btn" id="pmini-next" aria-label="下一轨" title="下一轨">⏭</button>
+        <button type="button" class="pmini-icon-btn" id="pmini-next" aria-label="下一轨" title="下一轨">${AS_ICONS.next}</button>
       </div>
       <div class="pmini-seek-row">
         <span class="pmini-time" id="pmini-cur">${fmtTime(cur)}</span>
@@ -1248,17 +2036,18 @@ function renderPersistentMini() {
 
     <div class="pmini-right">
       <div class="pmini-mobile-controls">
-        <button type="button" class="pmini-play-btn" id="pmini-play-m" aria-label="${engine.isPlaying ? '暂停' : '播放'}">${engine.isPlaying ? '❚❚' : '▶'}</button>
-        <button type="button" class="pmini-icon-btn" id="pmini-next-m" aria-label="下一轨">⏭</button>
+        <button type="button" class="pmini-play-btn" id="pmini-play-m" aria-label="${engine.isPlaying ? '暂停' : '播放'}">${engine.isPlaying ? AS_ICONS.pause : AS_ICONS.play}</button>
+        <button type="button" class="pmini-icon-btn" id="pmini-next-m" aria-label="下一轨">${AS_ICONS.next}</button>
       </div>
       <button type="button" class="pmini-icon-btn pmini-desktop-only" id="pmini-speed" title="切换倍速">${engine.speed}x</button>
-      <button type="button" class="pmini-icon-btn pmini-desktop-only" id="pmini-mute" aria-label="静音切换" title="静音">${engine.muted || volPct === 0 ? '🔇' : '🔊'}</button>
+      <button type="button" class="pmini-icon-btn ${isPopoutOpen() ? 'active' : ''}" id="pmini-popout" title="弹出悬浮字幕小窗">${AS_ICONS.expand} 小窗</button>
+      <button type="button" class="pmini-icon-btn pmini-desktop-only" id="pmini-mute" aria-label="静音切换" title="静音">${engine.muted || volPct === 0 ? AS_ICONS.volOff : AS_ICONS.volOn}</button>
       <input type="range" class="pmini-vol" id="pmini-vol" min="0" max="1" step="0.05" value="${engine.muted ? 0 : engine.volume}" aria-label="音量">
       <button type="button" class="pmini-icon-btn ${engine.drawerOpen ? 'active' : ''}" id="pmini-queue-btn" aria-label="打开播放队列" aria-expanded="${engine.drawerOpen}" aria-controls="queue-drawer">
         <span>队列</span>
         <span class="pmini-queue-badge">${engine.queue.length}</span>
       </button>
-      <button type="button" class="pmini-icon-btn pmini-desktop-only" id="pmini-close" aria-label="隐藏底栏播放器" title="暂停并收起底栏">✕</button>
+      <button type="button" class="pmini-icon-btn pmini-desktop-only" id="pmini-close" aria-label="隐藏底栏播放器" title="暂停并收起底栏">${AS_ICONS.close}</button>
     </div>
   `;
 
@@ -1293,7 +2082,9 @@ function renderPersistentMini() {
     saveQueueState();
     renderPersistentMini();
     engine.stageListener?.onSpeedChange?.(engine.speed);
+    syncPopoutView(getEffectiveCurrentTime());
   });
+  engine.miniEl.querySelector('#pmini-popout')?.addEventListener('click', togglePopoutBox);
   engine.miniEl.querySelector('#pmini-mute')?.addEventListener('click', () => {
     engine.muted = !engine.muted;
     engine.audio.muted = engine.muted;
@@ -1307,7 +2098,7 @@ function renderPersistentMini() {
     engine.audio.volume = engine.volume;
     engine.audio.muted = engine.muted;
     const muteBtn = engine.miniEl.querySelector('#pmini-mute');
-    if (muteBtn) muteBtn.textContent = engine.muted ? '🔇' : '🔊';
+    if (muteBtn) muteBtn.innerHTML = engine.muted ? AS_ICONS.volOff : AS_ICONS.volOn;
     try { localStorage.setItem(VOL_STORAGE_KEY, String(engine.volume)); } catch {}
     engine.stageListener?.onVolumeChange?.();
   });
@@ -1427,15 +2218,15 @@ function renderQueueDrawer() {
       <div class="queue-row-btns">
         ${isUpcoming ? `<button type="button" class="q-act-btn js-q-up" data-qidx="${idx}" aria-label="上移 ${esc(item.title)}" title="上移" ${idx <= engine.currentIndex + 1 ? 'disabled' : ''}>↑</button>` : ''}
         ${isUpcoming ? `<button type="button" class="q-act-btn js-q-down" data-qidx="${idx}" aria-label="下移 ${esc(item.title)}" title="下移" ${idx >= engine.queue.length - 1 ? 'disabled' : ''}>↓</button>` : ''}
-        <button type="button" class="q-act-btn js-q-next" data-qidx="${idx}" aria-label="设为下一首播放" title="下一首播放">⤴</button>
-        <button type="button" class="q-act-btn danger js-q-del" data-qidx="${idx}" aria-label="从队列移除" title="移除">✕</button>
+        <button type="button" class="q-act-btn js-q-next" data-qidx="${idx}" aria-label="设为下一首播放" title="下一首播放">${AS_ICONS.arrowUp}</button>
+        <button type="button" class="q-act-btn danger js-q-del" data-qidx="${idx}" aria-label="从队列移除" title="移除">${AS_ICONS.close}</button>
       </div>
     </div>`;
 
   engine.drawerEl.innerHTML = `
     <div class="queue-drawer-head">
-      <h2>// 播放队列 <span class="pmini-queue-badge">${engine.queue.length}</span></h2>
-      <button type="button" class="q-act-btn" id="queue-close-btn" aria-label="关闭播放队列">✕</button>
+      <h2>播放队列 <span class="pmini-queue-badge">${engine.queue.length}</span></h2>
+      <button type="button" class="q-act-btn" id="queue-close-btn" aria-label="关闭播放队列">${AS_ICONS.close}</button>
     </div>
     <div class="queue-drawer-actions">
       ${chapCount ? `<button type="button" class="eng-mini-btn" id="q-load-chapter">+ 载入本章 ${chapCount} 轨</button>` : ''}
@@ -1687,6 +2478,7 @@ export function initPersistentPlayer(helpers) {
     syncMediaSessionPosition(true);
     renderPersistentMini();
     if (engine.drawerOpen) renderQueueDrawer();
+    syncPopoutView(getEffectiveCurrentTime());
   });
   engine.audio.addEventListener('pause', () => {
     engine.isPlaying = false;
@@ -1702,6 +2494,7 @@ export function initPersistentPlayer(helpers) {
     syncMediaSessionPosition(true);
     renderPersistentMini();
     if (engine.drawerOpen) renderQueueDrawer();
+    syncPopoutView(getEffectiveCurrentTime());
   });
   engine.audio.addEventListener('loadedmetadata', () => {
     if (engine.pendingResumeTime !== null && engine.pendingResumeUrl === engine.audio.datasetUrl) {
@@ -1715,16 +2508,19 @@ export function initPersistentPlayer(helpers) {
     syncMiniProgress();
     syncMediaSessionPosition(true);
     engine.stageListener?.onTick?.(getEffectiveCurrentTime());
+    syncPopoutView(getEffectiveCurrentTime());
   });
   engine.audio.addEventListener('seeked', () => {
     syncMediaSessionPosition(true);
+    syncPopoutView(getEffectiveCurrentTime());
   });
   engine.audio.addEventListener('timeupdate', () => {
-    // Fallback sync when paused/seeking (rAF drives smooth sync while playing)
+    // Fallback sync when paused/seeking & background-tab Document PiP updates
     if (!engine.isPlaying) {
       syncMiniProgress();
       engine.stageListener?.onTick?.(getEffectiveCurrentTime());
     }
+    syncPopoutView(getEffectiveCurrentTime());
   });
   engine.audio.addEventListener('ended', () => {
     engine.isPlaying = false;
@@ -1735,10 +2531,18 @@ export function initPersistentPlayer(helpers) {
     }
     const tr = currentTrack();
     if (tr) clearTrackPosition(tr.url);
+    if (tr && tr.group !== 'qa_box' && engine.subState.subMode === 'reveal') {
+      const reg = engine.cueRegistry.get(tr.url);
+      if (reg?.cues?.length) {
+        engine.subState.unlockedTrackUrl = tr.url;
+        engine.subState.unlockedUpToIdx = Math.max(engine.subState.unlockedUpToIdx, reg.cues.length - 1);
+      }
+    }
 
     // Let active Q&A Blind Box intercept ended event first
     if (engine.stageListener?.onEnded?.() === true) {
       renderPersistentMini();
+      syncPopoutView(getEffectiveCurrentTime());
       return;
     }
 
@@ -1755,6 +2559,7 @@ export function initPersistentPlayer(helpers) {
     }
     renderPersistentMini();
     if (engine.drawerOpen) renderQueueDrawer();
+    syncPopoutView(tr?.duration_s || getEffectiveCurrentTime());
   });
 
   engine.audio.addEventListener('error', () => {
@@ -2195,7 +3000,7 @@ export function renderUpcomingChapter(doc, track, course, subj, helpers) {
       ${bannerHtml}
       <div id="audio-studio-root"></div>
       <div class="eng-upcoming-box">
-        <h2>// 本讲正文正在编写与录制中</h2>
+        <h2>本讲正文正在编写与录制中</h2>
         <p>大纲元数据与 8 课时训练框架已锁定。正文讲义、PDF 与 5 组配套音频生成后将自动同步上线。</p>
       </div>
     </article>
@@ -2240,7 +3045,7 @@ export async function mountAudioStudio(mountEl, doc, trackOrCourse, courseArg, h
           <span class="stage-top-left"><span class="stage-live-dot"></span>VINYL STUDIO · 配套音频</span>
           <span class="stage-top-actions">pending</span>
         </div>
-        <div class="studio-pending">// 本讲配套音频（精读 / 跟读 / 情景对话 / 句型操练 / 追问盲盒）正在录制生成中。</div>
+        <div class="studio-pending">本讲配套音频（精读 / 跟读 / 情景对话 / 句型操练 / 追问盲盒）正在录制生成中。</div>
       </section>`;
     return null;
   }
@@ -2280,7 +3085,7 @@ export async function mountAudioStudio(mountEl, doc, trackOrCourse, courseArg, h
     mountEl.innerHTML = `
       <section class="vinyl-stage">
         <div class="stage-top-bar"><span class="stage-top-left">VINYL STUDIO</span></div>
-        <div class="studio-pending">// 音频清单加载失败：${esc(err.message)}</div>
+        <div class="studio-pending">音频清单加载失败：${esc(err.message)}</div>
       </section>`;
     return null;
   }
@@ -2288,8 +3093,10 @@ export async function mountAudioStudio(mountEl, doc, trackOrCourse, courseArg, h
   const tr = rawManifest.tracks || rawManifest;
   const epIntro = tr.audio_00_episode_intro || null;
   const readings = tr.audio_01_readings || {};
+  const vocabBreakdown = tr.audio_01b_vocab_breakdown || null;
   const shadowing = tr.audio_02_shadowing || {};
   const dialogue = tr.audio_03_scene_dialogue || null;
+  const zhBreakdown = tr.audio_03b_zh_breakdown || null;
   const drills = tr.audio_04_drills || null;
   const qaItems = Array.isArray(tr.audio_05_qa_box)
     ? tr.audio_05_qa_box
@@ -2303,6 +3110,9 @@ export async function mountAudioStudio(mountEl, doc, trackOrCourse, courseArg, h
   };
 
   const chapterQueueTracks = manifestToQueueTracks(rawManifest, manifestUrl, doc);
+  if (vocabIndex) {
+    for (const qt of chapterQueueTracks) registerTrackCues(qt.url, { vocabIndex });
+  }
   engine.activeContext = {
     doc,
     chapterTracks: chapterQueueTracks,
@@ -2320,11 +3130,28 @@ export async function mountAudioStudio(mountEl, doc, trackOrCourse, courseArg, h
     if (curGlobal.group === 'shadowing' && curGlobal.subKey) initShadowMode = curGlobal.subKey;
   }
 
+  const chapterDeepWords = (() => {
+    if (!vocabIndex?.byId) return [];
+    const seen = new Set();
+    const list = [];
+    for (const entry of vocabIndex.byId.values()) {
+      if (!entry || (entry.tier !== 'core' && entry.tier !== 'inline')) continue;
+      const wk = wordKey(entry.en);
+      if (!wk || seen.has(wk)) continue;
+      seen.add(wk);
+      list.push(entry);
+    }
+    list.sort((a, b) => (a.tier === 'core' ? 0 : 1) - (b.tier === 'core' ? 0 : 1));
+    return list;
+  })();
+
   const tabsMeta = [
     ...(epIntro ? [{ id: 'episode_intro', num: '00', label: '冷开场', ready: true }] : []),
     { id: 'readings', num: '01', label: '双声精读', ready: Boolean(readings.reading_a || readings.reading_b) },
+    ...((vocabBreakdown || chapterDeepWords.length > 0) ? [{ id: 'vocab_breakdown', num: '01B', label: vocabBreakdown ? '词源精讲' : '双人词源精讲', ready: true }] : []),
     { id: 'shadowing', num: '02', label: '影子跟读', ready: Boolean(shadowing.slow_chunked || shadowing.natural_flow) },
     { id: 'dialogue', num: '03', label: '连续剧正片', ready: Boolean(dialogue) },
+    ...(zhBreakdown ? [{ id: 'zh_breakdown', num: '03B', label: '全讲精讲', ready: true }] : []),
     { id: 'drills', num: '04', label: '交互对练', ready: Boolean(drills) },
     { id: 'qa_box', num: '05', label: '高压盲盒', ready: qaItems.length > 0 },
     ...(epOutro ? [{ id: 'episode_outro', num: '06', label: '片尾彩蛋', ready: true }] : []),
@@ -2338,13 +3165,31 @@ export async function mountAudioStudio(mountEl, doc, trackOrCourse, courseArg, h
     tab: initTab,
     readingKey: initReadingKey,
     shadowMode: initShadowMode,
-    lyricsOn: true,           // Reading & Shadowing & Drills synchronized lyrics toggle (equal-height blind mode when false)
+    get subtitleMode() { return engine.subState.subMode; },
+    set subtitleMode(v) { engine.subState.subMode = v; },
+    get showZh() { return engine.subState.showZh; },
+    set showZh(v) { engine.subState.showZh = v; },
+    get unlockedUpToIdx() { return engine.subState.unlockedUpToIdx; },
+    set unlockedUpToIdx(v) { engine.subState.unlockedUpToIdx = v; },
+    get unlockedTrackUrl() { return engine.subState.unlockedTrackUrl; },
+    set unlockedTrackUrl(v) { engine.subState.unlockedTrackUrl = v; },
+    get peekCueIdx() { return engine.subState.peekCueIdx; },
+    set peekCueIdx(v) { engine.subState.peekCueIdx = v; },
+    get peekEndS() { return engine.subState.peekEndS; },
+    set peekEndS(v) { engine.subState.peekEndS = v; },
+    get peekTrackUrl() { return engine.subState.peekTrackUrl; },
+    set peekTrackUrl(v) { engine.subState.peekTrackUrl = v; },
+    get peekGraceUntil() { return engine.subState.peekGraceUntil; },
+    set peekGraceUntil(v) { engine.subState.peekGraceUntil = v; },
+    dialogueCloze: false,
     lyricsExpanded: false,
     activeCues: [],
     lastKaraokeKey: '',
-    showZh: (() => { try { return localStorage.getItem('eng-studio-zh') !== '0'; } catch { return true; } })(),
+    renderedAvgPrevIdx: -2,
+    renderedAvgUnlocked: false,
+    renderedAvgPeeked: false,
+    blindPeekRenderedKey: '',
     vocabOn: (() => { try { return localStorage.getItem(VOCAB_STORAGE_KEY) !== '0'; } catch { return true; } })(),
-    dialogueMode: 'full',     // 'blind' | 'cloze' | 'full'
     dialogueLogOpen: false,   // Galgame script backlog toggle
     dialogueTurnIdx: 0,
     sceneFrames: (() => {
@@ -2384,13 +3229,273 @@ export async function mountAudioStudio(mountEl, doc, trackOrCourse, courseArg, h
     qaShowText: false,
     qaShowHint: false,
     qaInterval: null,
+    // Dual-host 01B chapter word podcast playlist state
+    vpFilter: 'all',          // 'all' (core+inline) | 'core'
+    vpIdx: 0,
+    vpSpeed: 1.0,
+    vpAutoNext: true,
+    vpPlaying: false,
+    vpAudio: null,
   };
+
+  function getFilteredDeepWords() {
+    if (state.vpFilter === 'core') {
+      const coreOnly = chapterDeepWords.filter(e => e.tier === 'core');
+      return coreOnly.length ? coreOnly : chapterDeepWords;
+    }
+    return chapterDeepWords;
+  }
+
+  function stopVocabPlaylistAudio({ silent = false } = {}) {
+    if (state.vpAudio && !state.vpAudio.paused) {
+      state.vpAudio.pause();
+    }
+    state.vpPlaying = false;
+    if (!silent) syncVocabPlaylistUI();
+  }
+
+  function onExternalAudioPlayForVp(ev) {
+    if (ev.detail?.source !== 'studio-vocab-playlist') {
+      stopVocabPlaylistAudio();
+    }
+  }
+  window.addEventListener('jf:audio-play', onExternalAudioPlayForVp);
 
   function clearQaTimer() {
     if (state.qaInterval) {
       clearInterval(state.qaInterval);
       state.qaInterval = null;
     }
+  }
+
+  function getEffectiveSubMode(tab = state.tab) {
+    return (tab === 'dialogue' && state.dialogueCloze) ? 'cloze' : state.subtitleMode;
+  }
+
+  function setSubtitleMode(nextMode) {
+    if (nextMode === 'cloze') {
+      state.dialogueCloze = true;
+    } else if (SUBTITLE_MODES.includes(nextMode)) {
+      state.dialogueCloze = false;
+      state.subtitleMode = nextMode;
+      try { localStorage.setItem(SUBTITLE_MODE_STORAGE_KEY, nextMode); } catch {}
+      if (nextMode === 'reveal') {
+        const spec = getActiveTrackSpec();
+        const cues = getCurrentCueList(spec);
+        const curIdx = (spec && isThisTrackLoaded(spec)) ? getCurrentActiveCueIdx(spec, cues) : 0;
+        state.unlockedTrackUrl = spec?.url || '';
+        state.unlockedUpToIdx = curIdx > 0 ? curIdx - 1 : -1;
+      }
+    } else {
+      return;
+    }
+    clearPeek({ silent: true });
+    state.renderedAvgTurnIdx = -1;
+    state.renderedAvgPrevIdx = -2;
+    state.renderedAvgUnlocked = false;
+    engine.popout.lastRenderKey = '';
+    renderStage();
+  }
+
+  function renderSubtitleModeGroupHtml({ includeCloze = false } = {}) {
+    const curMode = getEffectiveSubMode();
+    const defs = [
+      { id: 'reveal', label: '先听后显', title: '当前句专注聆听，播完自动解锁原文供即时核对，未来句不剧透' },
+      { id: 'zh_only', label: '藏英看中', title: '隐藏英文、只看同步中文，强迫耳朵捕捉英文原声表达' },
+      { id: 'blind', label: '盲听', title: '完全隐藏字幕' },
+      ...(includeCloze ? [{ id: 'cloze', label: '挖空', title: '随机挖空填空' }] : []),
+      { id: 'full', label: '全文', title: '显示完整英文字幕' },
+    ];
+    return defs.map(d => {
+      const act = curMode === d.id;
+      return `<button type="button" class="transport-btn ${act ? 'active' : ''}" data-submode="${d.id}" aria-pressed="${act}" title="${esc(d.title)}">${d.label}</button>`;
+    }).join('');
+  }
+
+  function bindSubtitleModeButtons() {
+    stageRight.querySelectorAll('button[data-submode]').forEach(btn => {
+      btn.onclick = () => setSubtitleMode(btn.dataset.submode);
+    });
+  }
+
+  function bindBlindCardActions() {
+    stageRight.querySelector('#st-switch-reveal-btn')?.addEventListener('click', () => setSubtitleMode('reveal'));
+    stageRight.querySelector('#st-show-lyrics-btn')?.addEventListener('click', () => setSubtitleMode('full'));
+  }
+
+  function renderRevealHintChipsHtml(matchedIds) {
+    if (!vocabIndex || !Array.isArray(matchedIds) || !matchedIds.length) return '';
+    const chips = [];
+    const seen = new Set();
+    for (const vid of matchedIds) {
+      const entry = vocabIndex.byId.get(vid);
+      if (!entry || (entry.tier !== 'core' && entry.tier !== 'inline')) continue;
+      const key = String(entry.en || '').toLowerCase();
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      chips.push(entry);
+      if (chips.length >= 3) break;
+    }
+    if (!chips.length) return '';
+    return `<span class="reveal-hint-chips"><span class="reveal-hint-lbl">提示词</span>${chips.map(entry => `<span class="vocab-hl vocab-tier-${entry.tier}" data-vocab-id="${entry.id}">${esc(entry.en)}</span>`).join('')}</span>`;
+  }
+
+  function renderRevealListenCardHtml(matchedIds, { statusText = '正在聆听 · 播完自动揭晓原文' } = {}) {
+    const chipsHtml = renderRevealHintChipsHtml(matchedIds);
+    return `
+      <span class="reveal-listen-card">
+        <span class="reveal-listen-top">
+          <span class="reveal-listen-dot" aria-hidden="true"></span>
+          <span class="reveal-listen-status">${esc(statusText)}</span>
+        </span>
+        <span class="reveal-listen-bar" aria-hidden="true"><span class="reveal-listen-bar-fill"></span></span>
+        ${chipsHtml}
+      </span>`;
+  }
+
+  function ensureRevealTrackReset(spec) {
+    const url = spec?.url || '';
+    if (url !== state.unlockedTrackUrl) {
+      state.unlockedTrackUrl = url;
+      state.unlockedUpToIdx = -1;
+    }
+  }
+
+  function getCurrentCueList(spec) {
+    if (!spec || state.tab === 'qa_box') return [];
+    if (state.tab === 'vocab_breakdown' && !vocabBreakdown) {
+      syncVocabPlaylistUI();
+      return;
+    }
+    if (state.tab === 'episode_intro' || state.tab === 'episode_outro' || state.tab === 'vocab_breakdown' || state.tab === 'zh_breakdown') {
+      return state.activeCues.length ? state.activeCues : (spec.raw?.turns || []);
+    }
+    if (state.tab === 'readings') {
+      return state.activeCues.length ? state.activeCues : (spec.raw?.turns || spec.raw?.sentences || []);
+    }
+    if (state.tab === 'shadowing') {
+      return state.activeCues.length ? state.activeCues : (spec.raw?.chunks || []);
+    }
+    if (state.tab === 'dialogue') {
+      return dialogue?.turns || [];
+    }
+    if (state.tab === 'drills') {
+      return (drills?.items || []).map(it => ({
+        ...it,
+        start_s: it.play1_start_s ?? 0,
+        end_s: it.play2_end_s ?? ((it.play1_start_s ?? 0) + 6),
+      }));
+    }
+    return [];
+  }
+
+  function getCurrentActiveCueIdx(spec, cues) {
+    if (!cues || !cues.length) return -1;
+    if (state.tab === 'dialogue') {
+      return Math.max(0, Math.min(cues.length - 1, state.dialogueTurnIdx));
+    }
+    if (state.lastActiveLineIdx >= 0 && state.lastActiveLineIdx < cues.length) {
+      return state.lastActiveLineIdx;
+    }
+    if (isThisTrackLoaded(spec)) {
+      const t = getEffectiveCurrentTime();
+      for (let i = 0; i < cues.length; i++) {
+        if (t >= (cues[i].start_s ?? 0) - 0.05 && t <= (cues[i].end_s ?? 9999) + 0.15) return i;
+      }
+      let lastBefore = 0;
+      for (let i = 0; i < cues.length; i++) {
+        if ((cues[i].start_s ?? 0) <= t) lastBefore = i;
+      }
+      return lastBefore;
+    }
+    return 0;
+  }
+
+  function clearPeek({ silent = false } = {}) {
+    state.peekCueIdx = -1;
+    state.peekEndS = null;
+    state.peekTrackUrl = '';
+    state.peekGraceUntil = 0;
+    state.blindPeekRenderedKey = '';
+    if (silent) return;
+    stageRight.querySelectorAll('.js-lyric-line.is-peeked').forEach(el => el.classList.remove('is-peeked'));
+    stageRight.querySelector('#avg-dialog-box')?.classList.remove('is-peeked');
+    stageRight.querySelector('#st-peek-cue')?.classList.remove('active');
+    const slot = stageRight.querySelector('#blind-peek-slot');
+    if (slot) {
+      slot.hidden = true;
+      slot.innerHTML = '';
+    }
+    if (state.tab === 'dialogue') {
+      const spec = getActiveTrackSpec();
+      syncStageAtTime(isThisTrackLoaded(spec) ? getEffectiveCurrentTime() : 0);
+    }
+    engine.popout.lastRenderKey = '';
+    syncPopoutView(getEffectiveCurrentTime());
+  }
+
+  function triggerPeekCue(spec, targetIdx = null, { rewind = true } = {}) {
+    if (!spec?.url || state.tab === 'qa_box') return;
+    const cues = getCurrentCueList(spec);
+    if (!cues.length) return;
+    const rawIdx = targetIdx != null ? targetIdx : getCurrentActiveCueIdx(spec, cues);
+    const idx = Math.max(0, Math.min(cues.length - 1, rawIdx));
+    const cue = cues[idx];
+    if (!cue) return;
+    state.peekCueIdx = idx;
+    state.peekTrackUrl = spec.url;
+    state.peekEndS = Number.isFinite(cue.end_s) ? cue.end_s : null;
+    state.peekGraceUntil = Date.now() + 500;
+    state.blindPeekRenderedKey = '';
+    if (state.tab === 'dialogue') {
+      state.dialogueTurnIdx = idx;
+    }
+    if (rewind) {
+      ensureTrackLoaded(spec, true, cue.start_s ?? 0);
+    }
+    state.userScrollPauseUntil = 0;
+    const nextT = rewind ? (cue.start_s ?? 0) : getEffectiveCurrentTime();
+    syncStageAtTime(nextT);
+    engine.popout.lastRenderKey = '';
+    syncPopoutView(nextT);
+  }
+
+  function jumpCueByDelta(spec, delta) {
+    if (!spec?.url || state.tab === 'qa_box') return;
+    const cues = getCurrentCueList(spec);
+    if (!cues.length) return;
+    const curIdx = getCurrentActiveCueIdx(spec, cues);
+    const nextIdx = Math.max(0, Math.min(cues.length - 1, curIdx + delta));
+    const cue = cues[nextIdx];
+    if (!cue) return;
+    clearPeek({ silent: true });
+    if (state.tab === 'dialogue') {
+      state.dialogueTurnIdx = nextIdx;
+    }
+    const st = cue.start_s ?? 0;
+    ensureTrackLoaded(spec, true, st);
+    state.userScrollPauseUntil = 0;
+    if (cue.speaker) updateVinylCenterPortrait(cue.speaker);
+    syncStageAtTime(st);
+    engine.popout.lastRenderKey = '';
+    syncPopoutView(st);
+  }
+
+  function bindLyricPeekButtons(spec) {
+    stageRight.querySelectorAll('.cue-peek-btn').forEach(btn => {
+      const trigger = e => {
+        e.stopPropagation();
+        const idx = Number(btn.dataset.peekIdx);
+        if (Number.isFinite(idx)) triggerPeekCue(spec, idx, { rewind: true });
+      };
+      btn.onclick = trigger;
+      btn.onkeydown = e => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          trigger(e);
+        }
+      };
+    });
   }
 
   function getActiveTrackSpec() {
@@ -2477,6 +3582,64 @@ export async function mountAudioStudio(mountEl, doc, trackOrCourse, courseArg, h
         raw: s,
       };
     }
+    if (state.tab === 'vocab_breakdown' && !vocabBreakdown && chapterDeepWords.length > 0) {
+      const list = getFilteredDeepWords();
+      const idx = Math.max(0, Math.min(list.length - 1, state.vpIdx));
+      const curW = list[idx] || chapterDeepWords[0];
+      return {
+        id: `${doc.id}:vocab_playlist:${wordKey(curW?.en || '')}`,
+        url: '',
+        kicker: 'AUDIO 01B · DUAL-HOST WORD PODCAST',
+        title: curW ? `${curW.en} — 双人词源精讲` : '双人词源精讲连播',
+        queueTitle: `01B 双人词源精讲 · 本章 ${list.length} 词`,
+        subtitle: subBase,
+        meta: `Fish 3.0 三声线 · 本章 ${list.length} 个重点词 · 点击可连播`,
+        docId: doc.id,
+        chapterId: cm.chapterId || rawManifest.chapter_id || '',
+        stage: stageNum,
+        group: 'vocab_breakdown',
+        subKey: 'vocab_breakdown',
+        duration_s: 45,
+        isVirtualPlaylist: true,
+        raw: null,
+      };
+    }
+    if (state.tab === 'vocab_breakdown' && vocabBreakdown) {
+      return {
+        id: `${doc.id}:vocab_breakdown`,
+        url: resolveTrackUrl(vocabBreakdown.file),
+        kicker: 'AUDIO 01B · VOCABULARY & ETYMOLOGY',
+        title: vocabBreakdown.title || '词源词根精讲',
+        queueTitle: `01B 词源精讲 · ${vocabBreakdown.title || '词源词根'}`,
+        subtitle: subBase,
+        meta: `${(vocabBreakdown.speakers || ['Coach_ZH']).map(speakerDisplayName).join(' / ')} · ${vocabBreakdown.speed || 1.0}x · ${fmtSize(vocabBreakdown.size_bytes)}`,
+        docId: doc.id,
+        chapterId: cm.chapterId || rawManifest.chapter_id || '',
+        stage: stageNum,
+        group: 'vocab_breakdown',
+        subKey: 'vocab_breakdown',
+        duration_s: vocabBreakdown.duration_s || 0,
+        raw: vocabBreakdown,
+      };
+    }
+    if (state.tab === 'zh_breakdown' && zhBreakdown) {
+      return {
+        id: `${doc.id}:zh_breakdown`,
+        url: resolveTrackUrl(zhBreakdown.file),
+        kicker: 'AUDIO 03B · FULL CHINESE MASTERCLASS',
+        title: zhBreakdown.title || '全讲拉片精讲',
+        queueTitle: `03B 全讲精讲 · ${zhBreakdown.title || '全讲拉片'}`,
+        subtitle: subBase,
+        meta: `${(zhBreakdown.speakers || ['Coach_ZH']).map(speakerDisplayName).join(' / ')} · ${zhBreakdown.speed || 1.0}x · ${fmtSize(zhBreakdown.size_bytes)}`,
+        docId: doc.id,
+        chapterId: cm.chapterId || rawManifest.chapter_id || '',
+        stage: stageNum,
+        group: 'zh_breakdown',
+        subKey: 'zh_breakdown',
+        duration_s: zhBreakdown.duration_s || 0,
+        raw: zhBreakdown,
+      };
+    }
     if (state.tab === 'dialogue' && dialogue) {
       return {
         id: `${doc.id}:dialogue`,
@@ -2558,8 +3721,10 @@ export async function mountAudioStudio(mountEl, doc, trackOrCourse, courseArg, h
         </span>
         <div class="stage-top-actions">
           <span>${esc(rawManifest.bitrate_kbps || 64)}kbps MP3 · ${fmtTime(rawManifest.total_duration_s || 0)}</span>
+          <button type="button" class="eng-mini-btn ${isPopoutOpen() ? 'is-on' : ''}" id="stage-popout-btn" title="弹出悬浮字幕小窗">${isPopoutOpen() ? `${AS_ICONS.expand} 收起小窗` : `${AS_ICONS.expand} 悬浮小窗`}</button>
           <button type="button" class="eng-mini-btn ${state.showZh ? 'is-on' : ''}" id="stage-toggle-zh" title="全局开关中文字幕">${state.showZh ? '中文字幕: 开' : '中文字幕: 关'}</button>
           <button type="button" class="eng-mini-btn ${state.vocabOn ? 'is-on' : ''}" id="stage-toggle-vocab" title="开关生僻词与核心词中英同步高亮">${state.vocabOn ? '生词高亮: 开' : '生词高亮: 关'}</button>
+          ${(vocabBreakdown || zhBreakdown) ? `<button type="button" class="eng-mini-btn ${getSkipZh() ? 'is-on' : ''}" id="stage-skip-zh" title="队列连播时自动跳过中文精讲轨（手动点开标签仍可播放）">${getSkipZh() ? '跳过中文精讲: 开' : '跳过中文精讲: 关'}</button>` : ''}
           <button type="button" class="eng-mini-btn" id="stage-enqueue-ch">+ 载入本章全部音轨</button>
           <button type="button" class="eng-mini-btn" id="stage-open-queue">播放队列 (${engine.queue.length})</button>
         </div>
@@ -2586,12 +3751,15 @@ export async function mountAudioStudio(mountEl, doc, trackOrCourse, courseArg, h
   const stageRight = mountEl.querySelector('#stage-right');
   if (vocabIndex) bindVocabInteractions(stageCard, vocabIndex);
 
+  mountEl.querySelector('#stage-popout-btn')?.addEventListener('click', togglePopoutBox);
   mountEl.querySelector('#stage-toggle-zh')?.addEventListener('click', e => {
     state.showZh = !state.showZh;
     try { localStorage.setItem('eng-studio-zh', state.showZh ? '1' : '0'); } catch {}
     e.currentTarget.textContent = state.showZh ? '中文字幕: 开' : '中文字幕: 关';
     e.currentTarget.classList.toggle('is-on', state.showZh);
     state.renderedAvgTurnIdx = -1;
+    state.renderedAvgPrevIdx = -2;
+    engine.popout.lastRenderKey = '';
     renderStage();
   });
   mountEl.querySelector('#stage-toggle-vocab')?.addEventListener('click', e => {
@@ -2602,6 +3770,12 @@ export async function mountAudioStudio(mountEl, doc, trackOrCourse, courseArg, h
     stageCard.classList.toggle('is-vocab-off', !state.vocabOn);
     document.getElementById('prose')?.classList.toggle('is-vocab-off', !state.vocabOn);
     hideVocabTip();
+  });
+  mountEl.querySelector('#stage-skip-zh')?.addEventListener('click', e => {
+    const next = !getSkipZh();
+    setSkipZh(next);
+    e.currentTarget.textContent = next ? '跳过中文精讲: 开' : '跳过中文精讲: 关';
+    e.currentTarget.classList.toggle('is-on', next);
   });
   mountEl.querySelector('#stage-enqueue-ch')?.addEventListener('click', () => {
     enqueueTracks(chapterQueueTracks, { replace: false, autoPlayFirst: false, label: `已载入 CH ${doc.num} 全部音轨` });
@@ -2696,7 +3870,7 @@ export async function mountAudioStudio(mountEl, doc, trackOrCourse, courseArg, h
       const turns = dialogue?.turns || [];
       return turns[state.dialogueTurnIdx]?.speaker || turns[0]?.speaker || dialogue?.speakers?.[0] || 'Lin_CN_Student';
     }
-    if (state.tab === 'episode_intro' || state.tab === 'episode_outro' || state.tab === 'readings') {
+    if (state.tab === 'episode_intro' || state.tab === 'episode_outro' || state.tab === 'readings' || state.tab === 'vocab_breakdown' || state.tab === 'zh_breakdown') {
       const turns = spec?.raw?.turns || [];
       if (turns.length) return turns[0].speaker || 'Narrator';
     }
@@ -2733,7 +3907,7 @@ export async function mountAudioStudio(mountEl, doc, trackOrCourse, courseArg, h
       </div>
       <div class="vinyl-sound-wrap">
         <button type="button" class="sound-toggle-btn" id="stage-sound-toggle" aria-expanded="${state.soundExpanded}" title="音量控制">
-          <span>${engine.muted || volPct === 0 ? '🔇' : '🔊'}</span>
+          <span>${engine.muted || volPct === 0 ? AS_ICONS.volOff : AS_ICONS.volOn}</span>
           <span>Sound</span>
         </button>
         <div class="sound-slider-wrap" id="stage-sound-slider-wrap" ${state.soundExpanded ? '' : 'hidden'}>
@@ -2768,7 +3942,7 @@ export async function mountAudioStudio(mountEl, doc, trackOrCourse, courseArg, h
         engine.muted = !engine.muted;
         engine.audio.muted = engine.muted;
         const iconSpan = e.currentTarget.querySelector('span');
-        if (iconSpan) iconSpan.textContent = (engine.muted || engine.volume === 0) ? '🔇' : '🔊';
+        if (iconSpan) iconSpan.innerHTML = (engine.muted || engine.volume === 0) ? AS_ICONS.volOff : AS_ICONS.volOn;
         const rng = stageLeft.querySelector('#stage-vol-range');
         const pctEl = stageLeft.querySelector('#stage-vol-pct');
         if (rng) rng.value = engine.muted ? 0 : engine.volume;
@@ -2785,12 +3959,12 @@ export async function mountAudioStudio(mountEl, doc, trackOrCourse, courseArg, h
       const pctEl = stageLeft.querySelector('#stage-vol-pct');
       if (pctEl) pctEl.textContent = `${Math.round(engine.volume * 100)}%`;
       const iconSpan = stageLeft.querySelector('#stage-sound-toggle span');
-      if (iconSpan) iconSpan.textContent = engine.muted ? '🔇' : '🔊';
+      if (iconSpan) iconSpan.innerHTML = engine.muted ? AS_ICONS.volOff : AS_ICONS.volOn;
       try { localStorage.setItem(VOL_STORAGE_KEY, String(engine.volume)); } catch {}
       const pVol = engine.miniEl?.querySelector('#pmini-vol');
       const pMute = engine.miniEl?.querySelector('#pmini-mute');
       if (pVol) pVol.value = engine.muted ? 0 : engine.volume;
-      if (pMute) pMute.textContent = engine.muted ? '🔇' : '🔊';
+      if (pMute) pMute.innerHTML = engine.muted ? AS_ICONS.volOff : AS_ICONS.volOn;
     });
   }
 
@@ -2811,11 +3985,11 @@ export async function mountAudioStudio(mountEl, doc, trackOrCourse, courseArg, h
       <div class="stage-transport">
         <div class="transport-row">
           <div class="transport-primary-group">
-            <button type="button" class="transport-btn" id="st-prev" aria-label="上一轨" title="上一轨">⏮</button>
+            <button type="button" class="transport-btn" id="st-prev" aria-label="上一轨" title="上一轨">${AS_ICONS.prev}</button>
             <button type="button" class="transport-btn" id="st-back" aria-label="后退 5 秒">-5s</button>
-            <button type="button" class="transport-play-btn ${playing ? 'is-playing' : ''}" id="st-play" aria-label="${playing ? '暂停' : '播放'}">${playing ? '❚❚' : '▶'}</button>
+            <button type="button" class="transport-play-btn ${playing ? 'is-playing' : ''}" id="st-play" aria-label="${playing ? '暂停' : '播放'}">${playing ? AS_ICONS.pause : AS_ICONS.play}</button>
             <button type="button" class="transport-btn" id="st-fwd" aria-label="前进 5 秒">+5s</button>
-            <button type="button" class="transport-btn" id="st-next" aria-label="下一轨" title="下一轨">⏭</button>
+            <button type="button" class="transport-btn" id="st-next" aria-label="下一轨" title="下一轨">${AS_ICONS.next}</button>
           </div>
           <div class="transport-time" id="st-time">${fmtTimePad(cur)} / ${fmtTimePad(dur)}</div>
         </div>
@@ -2834,6 +4008,12 @@ export async function mountAudioStudio(mountEl, doc, trackOrCourse, courseArg, h
             ${SPEEDS.map(sp => `<button type="button" class="speed-btn ${engine.speed === sp ? 'active' : ''}" data-speed="${sp}">${sp}x</button>`).join('')}
           </div>
           <div class="transport-extras">
+            ${state.tab !== 'qa_box' ? (() => {
+              const effMode = getEffectiveSubMode();
+              const isPeekActive = state.peekCueIdx >= 0;
+              const isFullLike = effMode === 'full' || effMode === 'cloze';
+              return `<button type="button" class="transport-btn st-peek-btn ${isPeekActive ? 'active' : ''}" id="st-peek-cue" title="${isFullLike ? '从头重听当前句 (快捷键 R)' : '回放当前句并临时展开完整字幕，播完自动隐藏 (快捷键 R)'}">${isFullLike ? '↺ 重听本句' : '👁 偷看本句'}</button>`;
+            })() : ''}
             <button type="button" class="transport-btn ${engine.repeatTrack ? 'active' : ''}" id="st-repeat" aria-pressed="${engine.repeatTrack}">↻ 循环</button>
             <a class="transport-btn" href="${esc(spec.url)}" download title="下载 MP3">↓ MP3</a>
           </div>
@@ -2896,6 +4076,7 @@ export async function mountAudioStudio(mountEl, doc, trackOrCourse, courseArg, h
       e.currentTarget.classList.toggle('active', engine.repeatTrack);
       e.currentTarget.setAttribute('aria-pressed', String(engine.repeatTrack));
     });
+    stageRight.querySelector('#st-peek-cue')?.addEventListener('click', () => triggerPeekCue(spec));
     stageRight.querySelectorAll('.speed-btn').forEach(btn => {
       btn.onclick = () => {
         engine.speed = parseFloat(btn.dataset.speed) || 1.0;
@@ -2954,8 +4135,20 @@ export async function mountAudioStudio(mountEl, doc, trackOrCourse, courseArg, h
         <span class="lyrics-blind-icon">🎧 BLIND LISTENING · 盲听模式</span>
         <div class="lyrics-blind-title">${esc(title)}</div>
         <div class="lyrics-blind-desc">${esc(tip)}</div>
-        <button type="button" class="eng-action-btn primary" id="st-show-lyrics-btn">开启同步字幕</button>
+        <div class="blind-peek-slot" id="blind-peek-slot" hidden></div>
+        <div class="blind-card-actions">
+          <button type="button" class="eng-action-btn primary" id="st-switch-reveal-btn">切换先听后显</button>
+          <button type="button" class="eng-action-btn" id="st-show-lyrics-btn">显示全文</button>
+        </div>
       </div>`;
+  }
+
+  function renderRevealRemainingBarHtml() {
+    return `<div class="reveal-remaining-bar" id="reveal-remaining-bar" hidden><span id="reveal-remaining-text"></span><button type="button" class="reveal-all-link" id="st-reveal-switch-full">显示全文</button></div>`;
+  }
+
+  function bindRevealRemainingBar() {
+    stageRight.querySelector('#st-reveal-switch-full')?.addEventListener('click', () => setSubtitleMode('full'));
   }
 
   function bindLyricsScrollPause() {
@@ -2971,7 +4164,7 @@ export async function mountAudioStudio(mountEl, doc, trackOrCourse, courseArg, h
   }
 
   function renderExpandBtnHtml() {
-    if (!state.lyricsOn) return '';
+    if (state.subtitleMode === 'blind') return '';
     return `<button type="button" class="transport-btn ${state.lyricsExpanded ? 'active' : ''}" id="st-toggle-expand" title="展开或收起全文字幕">${state.lyricsExpanded ? '收起视口' : '展开全文'}</button>`;
   }
 
@@ -2998,6 +4191,9 @@ export async function mountAudioStudio(mountEl, doc, trackOrCourse, courseArg, h
     state.sceneLoadSeq = (state.sceneLoadSeq || 0) + 1;
     state.renderedAvgTurnIdx = -1;
     state.renderedAvgMode = '';
+    state.renderedAvgPrevIdx = -2;
+    state.renderedAvgUnlocked = false;
+    state.renderedAvgPeeked = false;
     state.renderedAvgShowZh = null;
     state.renderedAvgLitIdx = -1;
     state.renderedAvgSpokenAll = false;
@@ -3007,12 +4203,14 @@ export async function mountAudioStudio(mountEl, doc, trackOrCourse, courseArg, h
     state.lastSyncedSpeaker = '';
     state.activeCues = [];
     state.lastKaraokeKey = '';
+    state.blindPeekRenderedKey = '';
 
     const isAvg = state.tab === 'dialogue' || state.tab === 'qa_box';
     stageSplit?.classList.toggle('is-avg-mode', isAvg);
-    stageSplit?.classList.toggle('is-expanded-lyrics', Boolean(state.lyricsExpanded && !isAvg && state.lyricsOn));
+    stageSplit?.classList.toggle('is-expanded-lyrics', Boolean(state.lyricsExpanded && !isAvg && state.subtitleMode !== 'blind'));
 
     const spec = getActiveTrackSpec();
+    ensureRevealTrackReset(spec);
     renderStageLeft(spec);
 
     if (!spec) {
@@ -3021,11 +4219,33 @@ export async function mountAudioStudio(mountEl, doc, trackOrCourse, courseArg, h
     }
 
     if (state.tab === 'episode_intro' || state.tab === 'episode_outro') renderTurnStoryRight(spec);
+    else if (state.tab === 'vocab_breakdown' && !vocabBreakdown) renderVocabPlaylistRight(spec);
+    else if (state.tab === 'vocab_breakdown' || state.tab === 'zh_breakdown') renderZhMasterclassRight(spec);
     else if (state.tab === 'readings') renderReadingsRight(spec);
     else if (state.tab === 'shadowing') renderShadowingRight(spec);
     else if (state.tab === 'dialogue') renderDialogueRight(spec);
     else if (state.tab === 'drills') renderDrillsRight(spec);
     else if (state.tab === 'qa_box') renderQaBoxRight(spec);
+
+    if (spec?.url && state.tab !== 'qa_box') {
+      const regCues = getCurrentCueList(spec);
+      registerTrackCues(spec.url, { cues: regCues, title: spec.queueTitle || spec.title, subtitle: spec.subtitle, group: spec.group, vocabIndex });
+      engine.popout.defaultSpec = {
+        id: spec.id,
+        url: spec.url,
+        title: spec.queueTitle || spec.title,
+        subtitle: spec.subtitle,
+        docId: spec.docId,
+        chapterId: spec.chapterId,
+        stage: spec.stage,
+        group: spec.group,
+        subKey: spec.subKey,
+        duration_s: spec.duration_s,
+        cues: regCues,
+      };
+    } else {
+      engine.popout.defaultSpec = null;
+    }
 
     state.stageRefs = {
       fill: stageRight.querySelector('#st-fill'),
@@ -3060,10 +4280,13 @@ export async function mountAudioStudio(mountEl, doc, trackOrCourse, courseArg, h
     };
 
     syncStageAtTime(isThisTrackLoaded(spec) ? getEffectiveCurrentTime() : 0);
+    syncPopoutView(isThisTrackLoaded(spec) ? getEffectiveCurrentTime() : 0);
   }
 
   function renderTurnCueListHtml(cues) {
     const hasAnyAvatar = cues.some(c => Boolean(getAvatarUrl(c.speaker, helpers)));
+    const isReveal = state.subtitleMode === 'reveal';
+    const isZhOnly = state.subtitleMode === 'zh_only';
     return cues.map((cue, idx) => {
       const avUrl = cue.isTurnStart ? getAvatarUrl(cue.speaker, helpers) : '';
       const spkCls = speakerClass(cue.speaker);
@@ -3071,17 +4294,24 @@ export async function mountAudioStudio(mountEl, doc, trackOrCourse, courseArg, h
         ? (avUrl ? `<span class="turn-avatar-wrap"><img class="js-turn-av" src="${esc(avUrl)}" alt="${esc(cue.speaker)}" loading="lazy"></span>` : (hasAnyAvatar ? `<span class="turn-cont-spacer" aria-hidden="true"></span>` : ''))
         : (hasAnyAvatar ? `<span class="turn-cont-spacer" aria-hidden="true"></span>` : '');
       const enRes = renderEnWithVocab(cue.text, vocabIndex, { wordReveal: true, esc });
-      const zhHtml = state.showZh && cue.text_zh ? renderZhWithVocab(cue.text_zh, enRes.matchedIds, vocabIndex, esc) : '';
+      const zhHtml = (state.showZh || isZhOnly) && cue.text_zh
+        ? renderZhWithVocab(cue.text_zh, enRes.matchedIds, vocabIndex, esc)
+        : (isZhOnly ? `<span class="zh-only-fallback">（本句暂无中文，专注聆听，按 R 偷看英文）</span>` : '');
+      const listenCardHtml = isReveal ? renderRevealListenCardHtml(enRes.matchedIds) : '';
       return `
-        <button type="button" class="lyric-line js-lyric-line ${cue.isTurnStart ? 'is-turn-start' : 'is-turn-cont'}" data-idx="${idx}" data-start="${cue.start_s ?? 0}">
+        <div class="lyric-line js-lyric-line ${cue.isTurnStart ? 'is-turn-start' : 'is-turn-cont'}" role="button" tabindex="0" data-idx="${idx}" data-start="${cue.start_s ?? 0}">
           ${leadHtml}
           <span class="lyric-ts">${fmtTime(cue.start_s ?? 0)}</span>
           <span class="lyric-body">
             ${cue.isTurnStart ? `<span class="cue-speaker ${spkCls}">${esc(speakerDisplayName(cue.speaker))}</span>` : ''}
+            ${listenCardHtml}
             <span class="lyric-en">${enRes.html}</span>
             ${zhHtml ? `<span class="lyric-zh">${zhHtml}</span>` : ''}
           </span>
-        </button>`;
+          <span class="lyric-right">
+            <span class="cue-peek-btn" role="button" tabindex="0" data-peek-idx="${idx}" title="重听并临时展开本句 (快捷键 R)">👁</span>
+          </span>
+        </div>`;
     }).join('');
   }
 
@@ -3089,20 +4319,22 @@ export async function mountAudioStudio(mountEl, doc, trackOrCourse, courseArg, h
     const turns = spec.raw?.turns || [];
     const cues = buildSentenceCuesFromTurns(turns, { onlyIfLong: true });
     state.activeCues = cues;
-    const lyricsBodyHtml = !state.lyricsOn
-      ? renderBlindCardHtml(spec.title, '盲听模式：先仅凭声音感受人物情绪与冲突，随时可切换同步台词。')
+    const isReveal = state.subtitleMode === 'reveal';
+    const lyricsBodyHtml = state.subtitleMode === 'blind'
+      ? renderBlindCardHtml(spec.title, '盲听模式：先仅凭声音感受人物情绪与冲突，按 R 可临时偷看当前句，或切换先听后显/全文。')
       : `<div class="${lyricsViewportClass()}" id="lyrics-viewport">
           ${renderTurnCueListHtml(cues)}
+          ${isReveal ? renderRevealRemainingBarHtml() : ''}
         </div>`;
 
     stageRight.innerHTML = `
       ${renderTransportBlock(spec)}
-      <div class="lyrics-panel">
+      <div class="lyrics-panel" data-submode="${esc(state.subtitleMode)}">
         <div class="lyrics-head">
-          <span>// ${esc(spec.title)} (${turns.length} 话轮 · ${cues.length} 句 · 点击任意句跳转)</span>
+          <span>${esc(spec.title)} · ${turns.length} 话轮 · ${cues.length} 句</span>
           <div class="lyrics-mode-group">
             ${renderExpandBtnHtml()}
-            <button type="button" class="transport-btn ${state.lyricsOn ? 'active' : ''}" id="st-toggle-lyrics">${state.lyricsOn ? '切换盲听' : '开启字幕'}</button>
+            ${renderSubtitleModeGroupHtml()}
           </div>
         </div>
         ${lyricsBodyHtml}
@@ -3111,18 +4343,289 @@ export async function mountAudioStudio(mountEl, doc, trackOrCourse, courseArg, h
     bindTransportBlock(spec);
     bindLyricsScrollPause();
     bindExpandBtn();
+    bindSubtitleModeButtons();
+    bindBlindCardActions();
+    bindRevealRemainingBar();
+    bindLyricPeekButtons(spec);
     stageRight.querySelectorAll('.js-turn-av').forEach(img => {
       img.addEventListener('error', () => { if (img.parentNode) img.parentNode.style.display = 'none'; }, { once: true });
     });
-    const toggleLyrics = () => { state.lyricsOn = !state.lyricsOn; renderStage(); };
-    stageRight.querySelector('#st-toggle-lyrics')?.addEventListener('click', toggleLyrics);
-    stageRight.querySelector('#st-show-lyrics-btn')?.addEventListener('click', toggleLyrics);
     stageRight.querySelectorAll('.js-lyric-line').forEach(btn => {
+      const activate = e => {
+        if (e.target.closest('.cue-peek-btn, .cue-loop-btn')) return;
+        const st = parseFloat(btn.dataset.start) || 0;
+        ensureTrackLoaded(spec, true, st);
+        state.userScrollPauseUntil = 0;
+        syncStageAtTime(st);
+      };
+      btn.onclick = activate;
+      btn.onkeydown = e => {
+        if ((e.key === 'Enter' || e.key === ' ') && e.target === btn) {
+          e.preventDefault();
+          activate(e);
+        }
+      };
+    });
+  }
+
+  function ensureVpAudio() {
+    if (state.vpAudio) return state.vpAudio;
+    const aud = new Audio();
+    aud.preload = 'metadata';
+    aud.addEventListener('play', () => {
+      state.vpPlaying = true;
+      window.dispatchEvent(new CustomEvent('jf:audio-play', { detail: { source: 'studio-vocab-playlist' } }));
+      syncVocabPlaylistUI();
+    });
+    aud.addEventListener('pause', () => {
+      state.vpPlaying = false;
+      syncVocabPlaylistUI();
+    });
+    aud.addEventListener('ended', () => {
+      const list = getFilteredDeepWords();
+      if (state.vpAutoNext && state.vpIdx + 1 < list.length) {
+        playVocabPlaylistAt(state.vpIdx + 1);
+      } else {
+        state.vpPlaying = false;
+        syncVocabPlaylistUI();
+      }
+    });
+    aud.addEventListener('error', () => {
+      state.vpPlaying = false;
+      syncVocabPlaylistUI();
+    });
+    state.vpAudio = aud;
+    return aud;
+  }
+
+  function playVocabPlaylistAt(idx) {
+    const list = getFilteredDeepWords();
+    if (!list.length) return;
+    const clamped = ((idx % list.length) + list.length) % list.length;
+    state.vpIdx = clamped;
+    const entry = list[clamped];
+    const rel = entry.deepAudio || wordAudioRelPath(entry.en);
+    const fullUrl = new URL(joinBase(CFG.audioBase || '', rel), window.location.href).href;
+    const aud = ensureVpAudio();
+    if (aud.src !== fullUrl) aud.src = fullUrl;
+    aud.playbackRate = state.vpSpeed;
+    aud.play().catch(() => { state.vpPlaying = false; syncVocabPlaylistUI(); });
+    syncVocabPlaylistUI();
+  }
+
+  function syncVocabPlaylistUI() {
+    if (state.tab !== 'vocab_breakdown' || vocabBreakdown) return;
+    const list = getFilteredDeepWords();
+    const idx = Math.max(0, Math.min(list.length - 1, state.vpIdx));
+    const curW = list[idx];
+    const titleEl = stageLeft.querySelector('.vinyl-track-title');
+    if (titleEl && curW) titleEl.textContent = `${curW.en} — 双人词源精讲`;
+    const disc = stageLeft.querySelector('.vinyl-disc-svg');
+    if (disc) disc.classList.toggle('is-spinning', state.vpPlaying && !document.hidden && !isReducedMotion());
+    stageCard.classList.toggle('is-playing', state.vpPlaying);
+    const mainBtn = stageRight.querySelector('#vp-play-toggle');
+    if (mainBtn) {
+      mainBtn.innerHTML = state.vpPlaying ? `${AS_ICONS.pause} 暂停连播` : `${AS_ICONS.play} 连播本章 (${list.length} 词)`;
+      mainBtn.classList.toggle('is-playing', state.vpPlaying);
+    }
+    stageRight.querySelectorAll('.studio-vp-row').forEach((row, rIdx) => {
+      const isActive = rIdx === idx;
+      row.classList.toggle('is-active', isActive);
+      row.classList.toggle('is-playing', isActive && state.vpPlaying);
+      const pBtn = row.querySelector('.studio-vp-play');
+      if (pBtn) pBtn.innerHTML = (isActive && state.vpPlaying) ? `${AS_ICONS.pause} 暂停` : `${AS_ICONS.play} 精讲`;
+    });
+  }
+
+  function renderVocabPlaylistRight() {
+    const list = getFilteredDeepWords();
+    const coreCnt = chapterDeepWords.filter(e => e.tier === 'core').length;
+    if (state.vpIdx >= list.length) state.vpIdx = 0;
+    const rowsHtml = list.map((entry, idx) => {
+      const ipaTxt = entry.ipa ? `/${entry.ipa.replace(/^\/|\/$/g, '')}/` : '';
+      const tierLbl = entry.tier === 'core' ? '核心词' : '随文词';
+      const note = entry.etym?.note || entry.etym?.brk || '';
+      const isAct = idx === state.vpIdx;
+      return `
+        <div class="studio-vp-row ${isAct ? 'is-active' : ''} ${isAct && state.vpPlaying ? 'is-playing' : ''}" data-vp-idx="${idx}">
+          <div class="studio-vp-num">${idx + 1}</div>
+          <div class="studio-vp-info">
+            <div class="studio-vp-head">
+              <strong>${esc(entry.en)}</strong>
+              ${ipaTxt ? `<span class="studio-vp-ipa">${esc(ipaTxt)}</span>` : ''}
+              ${entry.pos ? `<span class="studio-vp-pos">${esc(entry.pos)}</span>` : ''}
+              <span class="studio-vp-badge is-${esc(entry.tier)}">${esc(tierLbl)}</span>
+            </div>
+            <div class="studio-vp-zh">${esc(entry.zh || '')}</div>
+            ${note ? `<div class="studio-vp-etym">${esc(note)}</div>` : ''}
+          </div>
+          <div class="studio-vp-btns">
+            <button type="button" class="studio-vp-play" data-vp-play="${idx}">${isAct && state.vpPlaying ? `${AS_ICONS.pause} 暂停` : `${AS_ICONS.play} 精讲`}</button>
+            <button type="button" class="studio-vp-card" data-vp-card="${idx}">📖 六维词卡</button>
+          </div>
+        </div>`;
+    }).join('');
+
+    stageRight.innerHTML = `
+      <div class="studio-vp-toolbar">
+        <div class="studio-vp-actions">
+          <button type="button" class="studio-vp-main-btn ${state.vpPlaying ? 'is-playing' : ''}" id="vp-play-toggle">
+            ${state.vpPlaying ? `${AS_ICONS.pause} 暂停连播` : `${AS_ICONS.play} 连播本章 (${list.length} 词)`}
+          </button>
+          <button type="button" class="studio-vp-ctrl" id="vp-prev" title="上一词">${AS_ICONS.prev} 上一词</button>
+          <button type="button" class="studio-vp-ctrl" id="vp-next" title="下一词">下一词 ${AS_ICONS.next}</button>
+          <button type="button" class="studio-vp-ctrl" id="vp-speed">${state.vpSpeed}x</button>
+        </div>
+        <div class="studio-vp-filters">
+          <button type="button" class="studio-vp-filter ${state.vpFilter === 'all' ? 'active' : ''}" data-vp-filter="all">全部精讲 (${chapterDeepWords.length})</button>
+          ${coreCnt ? `<button type="button" class="studio-vp-filter ${state.vpFilter === 'core' ? 'active' : ''}" data-vp-filter="core">仅核心词 (${coreCnt})</button>` : ''}
+        </div>
+      </div>
+      <div class="studio-vp-list" id="studio-vp-list">${rowsHtml}</div>
+    `;
+
+    stageRight.querySelector('#vp-play-toggle')?.addEventListener('click', () => {
+      if (state.vpPlaying) stopVocabPlaylistAudio();
+      else playVocabPlaylistAt(state.vpIdx);
+    });
+    stageRight.querySelector('#vp-prev')?.addEventListener('click', () => playVocabPlaylistAt(state.vpIdx - 1));
+    stageRight.querySelector('#vp-next')?.addEventListener('click', () => playVocabPlaylistAt(state.vpIdx + 1));
+    stageRight.querySelector('#vp-speed')?.addEventListener('click', ev => {
+      const speeds = [1.0, 1.25, 1.5, 0.85];
+      state.vpSpeed = speeds[(speeds.indexOf(state.vpSpeed) + 1) % speeds.length];
+      if (state.vpAudio) state.vpAudio.playbackRate = state.vpSpeed;
+      ev.currentTarget.textContent = `${state.vpSpeed}x`;
+    });
+    stageRight.querySelectorAll('[data-vp-filter]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (state.vpFilter === btn.dataset.vpFilter) return;
+        state.vpFilter = btn.dataset.vpFilter;
+        state.vpIdx = 0;
+        renderVocabPlaylistRight();
+        syncVocabPlaylistUI();
+      });
+    });
+    stageRight.querySelector('#studio-vp-list')?.addEventListener('click', ev => {
+      const playBtn = ev.target.closest('[data-vp-play]');
+      if (playBtn) {
+        const idx = parseInt(playBtn.dataset.vpPlay, 10);
+        if (idx === state.vpIdx && state.vpPlaying) stopVocabPlaylistAudio();
+        else playVocabPlaylistAt(idx);
+        return;
+      }
+      const cardBtn = ev.target.closest('[data-vp-card]');
+      if (cardBtn) {
+        const idx = parseInt(cardBtn.dataset.vpCard, 10);
+        const entry = getFilteredDeepWords()[idx];
+        if (entry) openWordCardDrawer(entry.en, entry, helpers);
+      }
+    });
+    syncVocabPlaylistUI();
+  }
+
+  function renderZhMasterclassRight(spec) {
+    const turns = spec.raw?.turns || [];
+    state.activeCues = turns;
+
+    let sections = Array.isArray(spec.raw?.sections) && spec.raw.sections.length ? spec.raw.sections : [];
+    if (!sections.length) {
+      const seenSec = new Set();
+      turns.forEach((tn, idx) => {
+        const sLbl = String(tn.section || '').trim();
+        if (sLbl && !seenSec.has(sLbl)) {
+          seenSec.add(sLbl);
+          sections.push({ id: `s${sections.length + 1}`, label: sLbl, start_s: tn.start_s ?? 0, turn_idx: idx });
+        }
+      });
+    }
+
+    const secBarHtml = sections.length
+      ? `<div class="zh-section-bar" role="navigation" aria-label="精讲章节快速跳转">
+          ${sections.map((sec, si) => `
+            <button type="button" class="zh-section-pill ${si === 0 ? 'is-active' : ''}" data-sec-idx="${si}" data-start="${sec.start_s ?? 0}">
+              ${esc(sec.label)}
+            </button>`).join('')}
+        </div>`
+      : '';
+
+    let prevSecLbl = '';
+    const rowsHtml = turns.map((tn, idx) => {
+      const curSec = String(tn.section || '').trim();
+      const showSecDivider = curSec && curSec !== prevSecLbl;
+      if (curSec) prevSecLbl = curSec;
+      const isClip = Boolean(tn.is_clip || tn.clip_ref || (tn.speaker && tn.speaker !== 'Coach_ZH'));
+      const spkCls = speakerClass(tn.speaker);
+      const spkName = tn.speaker === 'Coach_ZH' ? '晓彤' : speakerDisplayName(tn.speaker);
+      const enRes = isClip ? renderEnWithVocab(tn.text || '', vocabIndex, { wordReveal: false, esc }) : null;
+      const fwChips = Array.isArray(tn.focus_words) && tn.focus_words.length
+        ? `<span class="zh-focus-chips">${tn.focus_words.map(w => `<span class="focus-word-chip">${esc(w)}</span>`).join('')}</span>`
+        : '';
+      const clipBadge = isClip
+        ? `<span class="clip-source-badge">🎧 ${esc(tn.clip_source || '英文原声')}</span>`
+        : '';
+      const secPill = showSecDivider
+        ? `<div class="zh-cue-sec-banner">${esc(curSec)}</div>`
+        : '';
+
+      return `
+        ${secPill}
+        <div class="lyric-line js-lyric-line is-turn-start ${isClip ? 'is-clip-turn' : 'is-coach-turn'}" role="button" tabindex="0" data-idx="${idx}" data-start="${tn.start_s ?? 0}" data-sec="${esc(curSec)}">
+          <span class="lyric-ts">${fmtTime(tn.start_s ?? 0)}</span>
+          <span class="lyric-body">
+            <span class="zh-turn-meta">
+              <span class="cue-speaker ${spkCls}">${esc(spkName)}</span>
+              ${clipBadge}
+              ${fwChips}
+            </span>
+            ${isClip
+              ? `<span class="lyric-en">${enRes.html}</span>${tn.text_zh ? `<span class="lyric-zh">${esc(tn.text_zh)}</span>` : ''}`
+              : `<span class="lyric-zh-coach">${esc(tn.text || '')}</span>`}
+          </span>
+        </div>`;
+    }).join('');
+
+    stageRight.innerHTML = `
+      ${secBarHtml}
+      ${renderTransportBlock(spec)}
+      <div class="lyrics-panel" data-submode="full">
+        <div class="lyrics-head">
+          <span>${esc(spec.title)} · ${turns.length} 段</span>
+          <div class="lyrics-mode-group">
+            ${renderExpandBtnHtml()}
+          </div>
+        </div>
+        <div class="${lyricsViewportClass()} zh-breakdown-lyrics" id="lyrics-viewport">
+          ${rowsHtml}
+        </div>
+      </div>
+    `;
+
+    bindTransportBlock(spec);
+    bindLyricsScrollPause();
+    bindExpandBtn();
+
+    stageRight.querySelectorAll('.zh-section-pill').forEach(btn => {
       btn.onclick = () => {
         const st = parseFloat(btn.dataset.start) || 0;
         ensureTrackLoaded(spec, true, st);
         state.userScrollPauseUntil = 0;
         syncStageAtTime(st);
+      };
+    });
+    stageRight.querySelectorAll('.js-lyric-line').forEach(btn => {
+      const activate = e => {
+        if (e.target.closest('.vocab-hl, .vocab-hl-zh')) return;
+        const st = parseFloat(btn.dataset.start) || 0;
+        ensureTrackLoaded(spec, true, st);
+        state.userScrollPauseUntil = 0;
+        syncStageAtTime(st);
+      };
+      btn.onclick = activate;
+      btn.onkeydown = e => {
+        if ((e.key === 'Enter' || e.key === ' ') && e.target === btn) {
+          e.preventDefault();
+          activate(e);
+        }
       };
     });
   }
@@ -3136,24 +4639,34 @@ export async function mountAudioStudio(mountEl, doc, trackOrCourse, courseArg, h
       ? buildSentenceCuesFromTurns(turns, { onlyIfLong: false })
       : sentences;
     state.activeCues = cues;
+    const isReveal = state.subtitleMode === 'reveal';
+    const isZhOnly = state.subtitleMode === 'zh_only';
 
-    const lyricsBodyHtml = !state.lyricsOn
-      ? renderBlindCardHtml(spec.title, '盲听训练：先不看文本捕捉文章主旨、因果链与关键学术数据，听完可随时切换同步字幕复核。')
+    const lyricsBodyHtml = state.subtitleMode === 'blind'
+      ? renderBlindCardHtml(spec.title, '盲听训练：先不看文本捕捉文章主旨、因果链与关键学术数据，按 R 可临时偷看当前句，或切换先听后显/全文。')
       : (turns.length
         ? `<div class="${lyricsViewportClass()}" id="lyrics-viewport">
             ${renderTurnCueListHtml(cues)}
+            ${isReveal ? renderRevealRemainingBarHtml() : ''}
           </div>`
         : (sentences.length
           ? `<div class="${lyricsViewportClass()}" id="lyrics-viewport">
               ${sentences.map((s, i) => {
                 const enRes = renderEnWithVocab(s.text, vocabIndex, { wordReveal: true, esc });
-                const zhHtml = state.showZh && s.text_zh ? renderZhWithVocab(s.text_zh, enRes.matchedIds, vocabIndex, esc) : '';
+                const zhHtml = (state.showZh || isZhOnly) && s.text_zh
+                  ? renderZhWithVocab(s.text_zh, enRes.matchedIds, vocabIndex, esc)
+                  : (isZhOnly ? `<span class="zh-only-fallback">（本句暂无中文，专注聆听，按 R 偷看英文）</span>` : '');
+                const listenCardHtml = isReveal ? renderRevealListenCardHtml(enRes.matchedIds) : '';
                 return `
-                  <button type="button" class="lyric-line js-lyric-line" data-idx="${i}" data-start="${s.start_s}">
+                  <div class="lyric-line js-lyric-line" role="button" tabindex="0" data-idx="${i}" data-start="${s.start_s}">
                     <span class="lyric-ts">${fmtTime(s.start_s)}</span>
-                    <span class="lyric-body"><span class="lyric-en">${enRes.html}</span>${zhHtml ? `<span class="lyric-zh">${zhHtml}</span>` : ''}</span>
-                  </button>`;
+                    <span class="lyric-body">${listenCardHtml}<span class="lyric-en">${enRes.html}</span>${zhHtml ? `<span class="lyric-zh">${zhHtml}</span>` : ''}</span>
+                    <span class="lyric-right">
+                      <span class="cue-peek-btn" role="button" tabindex="0" data-peek-idx="${i}" title="重听并临时展开本句 (快捷键 R)">👁</span>
+                    </span>
+                  </div>`;
               }).join('')}
+              ${isReveal ? renderRevealRemainingBarHtml() : ''}
             </div>`
           : `<div class="lyrics-blind-card">
               <span class="lyrics-blind-icon">♪ 精读音频已就绪</span>
@@ -3175,12 +4688,12 @@ export async function mountAudioStudio(mountEl, doc, trackOrCourse, courseArg, h
           </button>` : ''}
       </div>
       ${renderTransportBlock(spec)}
-      <div class="lyrics-panel">
+      <div class="lyrics-panel" data-submode="${esc(state.subtitleMode)}">
         <div class="lyrics-head">
-          <span>// ${turns.length ? `双声道播客精读 (${turns.length} 段 · ${cues.length} 句 · 点击任意句跳转)` : `逐句同步精读字幕 ${sentences.length ? `(${sentences.length} 句)` : ''}`}</span>
+          <span>${turns.length ? `双声道播客精读 · ${turns.length} 段 · ${cues.length} 句` : `逐句同步精读字幕 ${sentences.length ? `· ${sentences.length} 句` : ''}`}</span>
           <div class="lyrics-mode-group">
             ${renderExpandBtnHtml()}
-            <button type="button" class="transport-btn ${state.lyricsOn ? 'active' : ''}" id="st-toggle-lyrics">${state.lyricsOn ? '切换盲听' : '开启同步字幕'}</button>
+            ${renderSubtitleModeGroupHtml()}
           </div>
         </div>
         ${lyricsBodyHtml}
@@ -3190,6 +4703,10 @@ export async function mountAudioStudio(mountEl, doc, trackOrCourse, courseArg, h
     bindTransportBlock(spec);
     bindLyricsScrollPause();
     bindExpandBtn();
+    bindSubtitleModeButtons();
+    bindBlindCardActions();
+    bindRevealRemainingBar();
+    bindLyricPeekButtons(spec);
     stageRight.querySelectorAll('.js-turn-av').forEach(img => {
       img.addEventListener('error', () => { if (img.parentNode) img.parentNode.style.display = 'none'; }, { once: true });
     });
@@ -3199,6 +4716,7 @@ export async function mountAudioStudio(mountEl, doc, trackOrCourse, courseArg, h
         const nextKey = btn.dataset.rkey;
         if (state.readingKey !== nextKey) {
           state.readingKey = nextKey;
+          clearPeek({ silent: true });
           const nextSpec = getActiveTrackSpec();
           renderStage();
           if (nextSpec) ensureTrackLoaded(nextSpec, true);
@@ -3207,16 +4725,283 @@ export async function mountAudioStudio(mountEl, doc, trackOrCourse, courseArg, h
         }
       };
     });
-    const toggleLyrics = () => { state.lyricsOn = !state.lyricsOn; renderStage(); };
-    stageRight.querySelector('#st-toggle-lyrics')?.addEventListener('click', toggleLyrics);
-    stageRight.querySelector('#st-show-lyrics-btn')?.addEventListener('click', toggleLyrics);
 
     stageRight.querySelectorAll('.js-lyric-line').forEach(btn => {
+      const activate = e => {
+        if (e.target.closest('.cue-peek-btn, .cue-loop-btn')) return;
+        const st = parseFloat(btn.dataset.start) || 0;
+        ensureTrackLoaded(spec, true, st);
+        state.userScrollPauseUntil = 0;
+        syncStageAtTime(st);
+      };
+      btn.onclick = activate;
+      btn.onkeydown = e => {
+        if ((e.key === 'Enter' || e.key === ' ') && e.target === btn) {
+          e.preventDefault();
+          activate(e);
+        }
+      };
+    });
+  }
+
+  function ensureVpAudio() {
+    if (state.vpAudio) return state.vpAudio;
+    const aud = new Audio();
+    aud.preload = 'metadata';
+    aud.addEventListener('play', () => {
+      state.vpPlaying = true;
+      window.dispatchEvent(new CustomEvent('jf:audio-play', { detail: { source: 'studio-vocab-playlist' } }));
+      syncVocabPlaylistUI();
+    });
+    aud.addEventListener('pause', () => {
+      state.vpPlaying = false;
+      syncVocabPlaylistUI();
+    });
+    aud.addEventListener('ended', () => {
+      const list = getFilteredDeepWords();
+      if (state.vpAutoNext && state.vpIdx + 1 < list.length) {
+        playVocabPlaylistAt(state.vpIdx + 1);
+      } else {
+        state.vpPlaying = false;
+        syncVocabPlaylistUI();
+      }
+    });
+    aud.addEventListener('error', () => {
+      state.vpPlaying = false;
+      syncVocabPlaylistUI();
+    });
+    state.vpAudio = aud;
+    return aud;
+  }
+
+  function playVocabPlaylistAt(idx) {
+    const list = getFilteredDeepWords();
+    if (!list.length) return;
+    const clamped = ((idx % list.length) + list.length) % list.length;
+    state.vpIdx = clamped;
+    const entry = list[clamped];
+    const rel = entry.deepAudio || wordAudioRelPath(entry.en);
+    const fullUrl = new URL(joinBase(CFG.audioBase || '', rel), window.location.href).href;
+    const aud = ensureVpAudio();
+    if (aud.src !== fullUrl) aud.src = fullUrl;
+    aud.playbackRate = state.vpSpeed;
+    aud.play().catch(() => { state.vpPlaying = false; syncVocabPlaylistUI(); });
+    syncVocabPlaylistUI();
+  }
+
+  function syncVocabPlaylistUI() {
+    if (state.tab !== 'vocab_breakdown' || vocabBreakdown) return;
+    const list = getFilteredDeepWords();
+    const idx = Math.max(0, Math.min(list.length - 1, state.vpIdx));
+    const curW = list[idx];
+    const titleEl = stageLeft.querySelector('.vinyl-track-title');
+    if (titleEl && curW) titleEl.textContent = `${curW.en} — 双人词源精讲`;
+    const disc = stageLeft.querySelector('.vinyl-disc-svg');
+    if (disc) disc.classList.toggle('is-spinning', state.vpPlaying && !document.hidden && !isReducedMotion());
+    stageCard.classList.toggle('is-playing', state.vpPlaying);
+    const mainBtn = stageRight.querySelector('#vp-play-toggle');
+    if (mainBtn) {
+      mainBtn.innerHTML = state.vpPlaying ? `${AS_ICONS.pause} 暂停连播` : `${AS_ICONS.play} 连播本章 (${list.length} 词)`;
+      mainBtn.classList.toggle('is-playing', state.vpPlaying);
+    }
+    stageRight.querySelectorAll('.studio-vp-row').forEach((row, rIdx) => {
+      const isActive = rIdx === idx;
+      row.classList.toggle('is-active', isActive);
+      row.classList.toggle('is-playing', isActive && state.vpPlaying);
+      const pBtn = row.querySelector('.studio-vp-play');
+      if (pBtn) pBtn.innerHTML = (isActive && state.vpPlaying) ? `${AS_ICONS.pause} 暂停` : `${AS_ICONS.play} 精讲`;
+    });
+  }
+
+  function renderVocabPlaylistRight() {
+    const list = getFilteredDeepWords();
+    const coreCnt = chapterDeepWords.filter(e => e.tier === 'core').length;
+    if (state.vpIdx >= list.length) state.vpIdx = 0;
+    const rowsHtml = list.map((entry, idx) => {
+      const ipaTxt = entry.ipa ? `/${entry.ipa.replace(/^\/|\/$/g, '')}/` : '';
+      const tierLbl = entry.tier === 'core' ? '核心词' : '随文词';
+      const note = entry.etym?.note || entry.etym?.brk || '';
+      const isAct = idx === state.vpIdx;
+      return `
+        <div class="studio-vp-row ${isAct ? 'is-active' : ''} ${isAct && state.vpPlaying ? 'is-playing' : ''}" data-vp-idx="${idx}">
+          <div class="studio-vp-num">${idx + 1}</div>
+          <div class="studio-vp-info">
+            <div class="studio-vp-head">
+              <strong>${esc(entry.en)}</strong>
+              ${ipaTxt ? `<span class="studio-vp-ipa">${esc(ipaTxt)}</span>` : ''}
+              ${entry.pos ? `<span class="studio-vp-pos">${esc(entry.pos)}</span>` : ''}
+              <span class="studio-vp-badge is-${esc(entry.tier)}">${esc(tierLbl)}</span>
+            </div>
+            <div class="studio-vp-zh">${esc(entry.zh || '')}</div>
+            ${note ? `<div class="studio-vp-etym">${esc(note)}</div>` : ''}
+          </div>
+          <div class="studio-vp-btns">
+            <button type="button" class="studio-vp-play" data-vp-play="${idx}">${isAct && state.vpPlaying ? `${AS_ICONS.pause} 暂停` : `${AS_ICONS.play} 精讲`}</button>
+            <button type="button" class="studio-vp-card" data-vp-card="${idx}">📖 六维词卡</button>
+          </div>
+        </div>`;
+    }).join('');
+
+    stageRight.innerHTML = `
+      <div class="studio-vp-toolbar">
+        <div class="studio-vp-actions">
+          <button type="button" class="studio-vp-main-btn ${state.vpPlaying ? 'is-playing' : ''}" id="vp-play-toggle">
+            ${state.vpPlaying ? `${AS_ICONS.pause} 暂停连播` : `${AS_ICONS.play} 连播本章 (${list.length} 词)`}
+          </button>
+          <button type="button" class="studio-vp-ctrl" id="vp-prev" title="上一词">${AS_ICONS.prev} 上一词</button>
+          <button type="button" class="studio-vp-ctrl" id="vp-next" title="下一词">下一词 ${AS_ICONS.next}</button>
+          <button type="button" class="studio-vp-ctrl" id="vp-speed">${state.vpSpeed}x</button>
+        </div>
+        <div class="studio-vp-filters">
+          <button type="button" class="studio-vp-filter ${state.vpFilter === 'all' ? 'active' : ''}" data-vp-filter="all">全部精讲 (${chapterDeepWords.length})</button>
+          ${coreCnt ? `<button type="button" class="studio-vp-filter ${state.vpFilter === 'core' ? 'active' : ''}" data-vp-filter="core">仅核心词 (${coreCnt})</button>` : ''}
+        </div>
+      </div>
+      <div class="studio-vp-list" id="studio-vp-list">${rowsHtml}</div>
+    `;
+
+    stageRight.querySelector('#vp-play-toggle')?.addEventListener('click', () => {
+      if (state.vpPlaying) stopVocabPlaylistAudio();
+      else playVocabPlaylistAt(state.vpIdx);
+    });
+    stageRight.querySelector('#vp-prev')?.addEventListener('click', () => playVocabPlaylistAt(state.vpIdx - 1));
+    stageRight.querySelector('#vp-next')?.addEventListener('click', () => playVocabPlaylistAt(state.vpIdx + 1));
+    stageRight.querySelector('#vp-speed')?.addEventListener('click', ev => {
+      const speeds = [1.0, 1.25, 1.5, 0.85];
+      state.vpSpeed = speeds[(speeds.indexOf(state.vpSpeed) + 1) % speeds.length];
+      if (state.vpAudio) state.vpAudio.playbackRate = state.vpSpeed;
+      ev.currentTarget.textContent = `${state.vpSpeed}x`;
+    });
+    stageRight.querySelectorAll('[data-vp-filter]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (state.vpFilter === btn.dataset.vpFilter) return;
+        state.vpFilter = btn.dataset.vpFilter;
+        state.vpIdx = 0;
+        renderVocabPlaylistRight();
+        syncVocabPlaylistUI();
+      });
+    });
+    stageRight.querySelector('#studio-vp-list')?.addEventListener('click', ev => {
+      const playBtn = ev.target.closest('[data-vp-play]');
+      if (playBtn) {
+        const idx = parseInt(playBtn.dataset.vpPlay, 10);
+        if (idx === state.vpIdx && state.vpPlaying) stopVocabPlaylistAudio();
+        else playVocabPlaylistAt(idx);
+        return;
+      }
+      const cardBtn = ev.target.closest('[data-vp-card]');
+      if (cardBtn) {
+        const idx = parseInt(cardBtn.dataset.vpCard, 10);
+        const entry = getFilteredDeepWords()[idx];
+        if (entry) openWordCardDrawer(entry.en, entry, helpers);
+      }
+    });
+    syncVocabPlaylistUI();
+  }
+
+  function renderZhMasterclassRight(spec) {
+    const turns = spec.raw?.turns || [];
+    state.activeCues = turns;
+
+    let sections = Array.isArray(spec.raw?.sections) && spec.raw.sections.length ? spec.raw.sections : [];
+    if (!sections.length) {
+      const seenSec = new Set();
+      turns.forEach((tn, idx) => {
+        const sLbl = String(tn.section || '').trim();
+        if (sLbl && !seenSec.has(sLbl)) {
+          seenSec.add(sLbl);
+          sections.push({ id: `s${sections.length + 1}`, label: sLbl, start_s: tn.start_s ?? 0, turn_idx: idx });
+        }
+      });
+    }
+
+    const secBarHtml = sections.length
+      ? `<div class="zh-section-bar" role="navigation" aria-label="精讲章节快速跳转">
+          ${sections.map((sec, si) => `
+            <button type="button" class="zh-section-pill ${si === 0 ? 'is-active' : ''}" data-sec-idx="${si}" data-start="${sec.start_s ?? 0}">
+              ${esc(sec.label)}
+            </button>`).join('')}
+        </div>`
+      : '';
+
+    let prevSecLbl = '';
+    const rowsHtml = turns.map((tn, idx) => {
+      const curSec = String(tn.section || '').trim();
+      const showSecDivider = curSec && curSec !== prevSecLbl;
+      if (curSec) prevSecLbl = curSec;
+      const isClip = Boolean(tn.is_clip || tn.clip_ref || (tn.speaker && tn.speaker !== 'Coach_ZH'));
+      const spkCls = speakerClass(tn.speaker);
+      const spkName = tn.speaker === 'Coach_ZH' ? '晓彤' : speakerDisplayName(tn.speaker);
+      const enRes = isClip ? renderEnWithVocab(tn.text || '', vocabIndex, { wordReveal: false, esc }) : null;
+      const fwChips = Array.isArray(tn.focus_words) && tn.focus_words.length
+        ? `<span class="zh-focus-chips">${tn.focus_words.map(w => `<span class="focus-word-chip">${esc(w)}</span>`).join('')}</span>`
+        : '';
+      const clipBadge = isClip
+        ? `<span class="clip-source-badge">🎧 ${esc(tn.clip_source || '英文原声')}</span>`
+        : '';
+      const secPill = showSecDivider
+        ? `<div class="zh-cue-sec-banner">${esc(curSec)}</div>`
+        : '';
+
+      return `
+        ${secPill}
+        <div class="lyric-line js-lyric-line is-turn-start ${isClip ? 'is-clip-turn' : 'is-coach-turn'}" role="button" tabindex="0" data-idx="${idx}" data-start="${tn.start_s ?? 0}" data-sec="${esc(curSec)}">
+          <span class="lyric-ts">${fmtTime(tn.start_s ?? 0)}</span>
+          <span class="lyric-body">
+            <span class="zh-turn-meta">
+              <span class="cue-speaker ${spkCls}">${esc(spkName)}</span>
+              ${clipBadge}
+              ${fwChips}
+            </span>
+            ${isClip
+              ? `<span class="lyric-en">${enRes.html}</span>${tn.text_zh ? `<span class="lyric-zh">${esc(tn.text_zh)}</span>` : ''}`
+              : `<span class="lyric-zh-coach">${esc(tn.text || '')}</span>`}
+          </span>
+        </div>`;
+    }).join('');
+
+    stageRight.innerHTML = `
+      ${secBarHtml}
+      ${renderTransportBlock(spec)}
+      <div class="lyrics-panel" data-submode="full">
+        <div class="lyrics-head">
+          <span>${esc(spec.title)} · ${turns.length} 段</span>
+          <div class="lyrics-mode-group">
+            ${renderExpandBtnHtml()}
+          </div>
+        </div>
+        <div class="${lyricsViewportClass()} zh-breakdown-lyrics" id="lyrics-viewport">
+          ${rowsHtml}
+        </div>
+      </div>
+    `;
+
+    bindTransportBlock(spec);
+    bindLyricsScrollPause();
+    bindExpandBtn();
+
+    stageRight.querySelectorAll('.zh-section-pill').forEach(btn => {
       btn.onclick = () => {
         const st = parseFloat(btn.dataset.start) || 0;
         ensureTrackLoaded(spec, true, st);
         state.userScrollPauseUntil = 0;
         syncStageAtTime(st);
+      };
+    });
+    stageRight.querySelectorAll('.js-lyric-line').forEach(btn => {
+      const activate = e => {
+        if (e.target.closest('.vocab-hl, .vocab-hl-zh')) return;
+        const st = parseFloat(btn.dataset.start) || 0;
+        ensureTrackLoaded(spec, true, st);
+        state.userScrollPauseUntil = 0;
+        syncStageAtTime(st);
+      };
+      btn.onclick = activate;
+      btn.onkeydown = e => {
+        if ((e.key === 'Enter' || e.key === ' ') && e.target === btn) {
+          e.preventDefault();
+          activate(e);
+        }
       };
     });
   }
@@ -3231,29 +5016,38 @@ export async function mountAudioStudio(mountEl, doc, trackOrCourse, courseArg, h
       : (isNaturalSentences ? buildShadowingNaturalCues(nat, slow) : []);
     state.activeCues = cues;
     const loopOnThis = engine.loopTrackUrl === spec.url;
+    const isReveal = state.subtitleMode === 'reveal';
+    const isZhOnly = state.subtitleMode === 'zh_only';
 
-    const lyricsBodyHtml = !state.lyricsOn
+    const lyricsBodyHtml = state.subtitleMode === 'blind'
       ? renderBlindCardHtml(spec.title, '盲听跟读：脱离文字仅靠耳朵同步影子跟读（Shadowing），捕捉重音、弱读与升降调。')
       : (cues.length
         ? `<div class="${lyricsViewportClass()}" id="lyrics-viewport">
             ${cues.map((ck, idx) => {
               const isLooped = loopOnThis && engine.loopEnabled && engine.loopChunkIdx === idx;
               const enRes = renderEnWithVocab(ck.text, vocabIndex, { wordReveal: true, esc });
-              const zhHtml = state.showZh && ck.text_zh ? renderZhWithVocab(ck.text_zh, enRes.matchedIds, vocabIndex, esc) : '';
+              const zhHtml = (state.showZh || isZhOnly) && ck.text_zh
+                ? renderZhWithVocab(ck.text_zh, enRes.matchedIds, vocabIndex, esc)
+                : (isZhOnly ? `<span class="zh-only-fallback">（本句暂无中文，专注聆听，按 R 偷看英文）</span>` : '');
+              const listenCardHtml = isReveal ? renderRevealListenCardHtml(enRes.matchedIds) : '';
               return `
                 <div class="lyric-line js-lyric-line ${isLooped ? 'is-looped' : ''}" role="button" tabindex="0" data-idx="${idx}" data-start="${ck.start_s}">
                   <span class="lyric-ts">${fmtTime(ck.start_s)}</span>
-                  <span class="lyric-body"><span class="lyric-en">${enRes.html}</span>${zhHtml ? `<span class="lyric-zh">${zhHtml}</span>` : ''}</span>
+                  <span class="lyric-body">${listenCardHtml}<span class="lyric-en">${enRes.html}</span>${zhHtml ? `<span class="lyric-zh">${zhHtml}</span>` : ''}</span>
                   <span class="lyric-right">
+                    <span class="cue-peek-btn" role="button" tabindex="0" data-peek-idx="${idx}" title="重听并临时展开本句 (快捷键 R)">👁</span>
                     <span class="cue-loop-btn ${isLooped ? 'active' : ''}" role="button" tabindex="0" data-loop-idx="${idx}" title="单句 A-B 循环">↻ 循环</span>
                   </span>
                 </div>`;
             }).join('')}
+            ${isReveal ? renderRevealRemainingBarHtml() : ''}
           </div>`
         : `<div class="${lyricsViewportClass()}" id="lyrics-viewport">
-            <div style="padding:14px 10px;font-family:var(--serif);font-size:15.5px;line-height:1.75;color:var(--ink)">
-              <div>${esc(nat?.text || '')}</div>
-              ${state.showZh && nat?.text_zh ? `<div class="lyric-zh" style="margin-top:8px">${esc(nat.text_zh)}</div>` : ''}
+            <div class="lyric-line is-turn-start" style="cursor:default">
+              <span class="lyric-body">
+                <span class="lyric-en">${renderEnWithVocab(nat?.text || '', vocabIndex, { wordReveal: true, esc }).html}</span>
+                ${(state.showZh || isZhOnly) && nat?.text_zh ? `<span class="lyric-zh">${esc(nat.text_zh)}</span>` : ''}
+              </span>
             </div>
           </div>`);
 
@@ -3283,12 +5077,12 @@ export async function mountAudioStudio(mountEl, doc, trackOrCourse, courseArg, h
         <span class="ab-status" id="ab-status"></span>
       </div>
 
-      <div class="lyrics-panel">
+      <div class="lyrics-panel" data-submode="${esc(state.subtitleMode)}">
         <div class="lyrics-head">
-          <span>// ${isNaturalSentences ? `逐句同步字幕（${cues.length} 句 · 点击任意句跳转或 1-click 循环）` : `意群同步字幕（${cues.length} 意群 · 点击任意意群跳转或 1-click 循环）`}</span>
+          <span>${isNaturalSentences ? `逐句同步字幕 · ${cues.length} 句` : `意群同步字幕 · ${cues.length} 意群`}</span>
           <div class="lyrics-mode-group">
             ${renderExpandBtnHtml()}
-            <button type="button" class="transport-btn ${state.lyricsOn ? 'active' : ''}" id="st-toggle-lyrics">${state.lyricsOn ? '盲听模式' : '开启字幕'}</button>
+            ${renderSubtitleModeGroupHtml()}
           </div>
         </div>
         ${lyricsBodyHtml}
@@ -3298,12 +5092,17 @@ export async function mountAudioStudio(mountEl, doc, trackOrCourse, courseArg, h
     bindTransportBlock(spec);
     bindLyricsScrollPause();
     bindExpandBtn();
+    bindSubtitleModeButtons();
+    bindBlindCardActions();
+    bindRevealRemainingBar();
+    bindLyricPeekButtons(spec);
 
     stageRight.querySelectorAll('.subtrack-pill').forEach(btn => {
       btn.onclick = () => {
         const nextMode = btn.dataset.smode;
         if (state.shadowMode !== nextMode) {
           state.shadowMode = nextMode;
+          clearPeek({ silent: true });
           engine.loopA = null; engine.loopB = null; engine.loopEnabled = false; engine.loopChunkIdx = null;
           const nextSpec = getActiveTrackSpec();
           renderStage();
@@ -3311,10 +5110,6 @@ export async function mountAudioStudio(mountEl, doc, trackOrCourse, courseArg, h
         }
       };
     });
-
-    const toggleLyrics = () => { state.lyricsOn = !state.lyricsOn; renderStage(); };
-    stageRight.querySelector('#st-toggle-lyrics')?.addEventListener('click', toggleLyrics);
-    stageRight.querySelector('#st-show-lyrics-btn')?.addEventListener('click', toggleLyrics);
 
     stageRight.querySelector('#ab-set-a')?.addEventListener('click', () => {
       ensureTrackLoaded(spec, false);
@@ -3352,7 +5147,7 @@ export async function mountAudioStudio(mountEl, doc, trackOrCourse, courseArg, h
 
     stageRight.querySelectorAll('.js-lyric-line').forEach(btn => {
       const activate = e => {
-        if (e.target.closest('.cue-loop-btn')) return;
+        if (e.target.closest('.cue-loop-btn, .cue-peek-btn')) return;
         const st = parseFloat(btn.dataset.start) || 0;
         ensureTrackLoaded(spec, true, st);
         state.userScrollPauseUntil = 0;
@@ -3412,12 +5207,16 @@ export async function mountAudioStudio(mountEl, doc, trackOrCourse, courseArg, h
     const initAv = getAvatarUrl(initCanon, helpers);
     const sceneSetting = dialogue?.scenario || cm.scenarioZh || STAGE_SETTING_LABELS[stageNum] || 'Academic Scene';
 
+    const effMode = getEffectiveSubMode('dialogue');
+    const backlogMode = effMode === 'blind' ? 'reveal' : effMode;
+    const isPeekMode = effMode === 'reveal' || effMode === 'zh_only' || effMode === 'blind';
+
     const backlogHtml = `
-      <div class="lyrics-panel avg-backlog" id="avg-backlog" ${state.dialogueLogOpen ? '' : 'hidden'}>
+      <div class="lyrics-panel avg-backlog" id="avg-backlog" data-submode="${esc(backlogMode)}" ${state.dialogueLogOpen ? '' : 'hidden'}>
         <div class="lyrics-head">
-          <span>// 剧本回看 LOG (${turns.length} 话轮 · 点击任意一句跳转)</span>
+          <span>剧本回看 LOG · ${turns.length} 话轮</span>
           <div class="lyrics-mode-group">
-            ${state.dialogueMode === 'cloze' ? `<button type="button" class="transport-btn" id="dlg-reveal-all-log">全部揭晓</button>` : ''}
+            ${effMode === 'cloze' ? `<button type="button" class="transport-btn" id="dlg-reveal-all-log">全部揭晓</button>` : ''}
             <button type="button" class="transport-btn" id="avg-close-log">收起 Log</button>
           </div>
         </div>
@@ -3438,15 +5237,22 @@ export async function mountAudioStudio(mountEl, doc, trackOrCourse, courseArg, h
                   <span class="lyric-body">
                     <span class="cue-speaker ${spkCls}">${esc(speakerDisplayName(tn.speaker))}</span>
                     ${(() => {
-                      if (state.dialogueMode === 'cloze') return `<span>${buildClozeHtml(tn.text, idx, esc)}</span>`;
-                      const enRes = renderEnWithVocab(tn.text, vocabIndex, { wordReveal: false, esc });
-                      const zhHtml = state.showZh && tn.text_zh ? renderZhWithVocab(tn.text_zh, enRes.matchedIds, vocabIndex, esc) : '';
-                      return `<span>${enRes.html}</span>${zhHtml ? `<span class="lyric-zh">${zhHtml}</span>` : ''}`;
+                      if (effMode === 'cloze') return `<span class="lyric-en">${buildClozeHtml(tn.text, idx, esc)}</span>`;
+                      const enRes = renderEnWithVocab(tn.text, vocabIndex, { wordReveal: true, esc });
+                      const zhHtml = (state.showZh || backlogMode === 'zh_only') && tn.text_zh
+                        ? renderZhWithVocab(tn.text_zh, enRes.matchedIds, vocabIndex, esc)
+                        : (backlogMode === 'zh_only' ? `<span class="zh-only-fallback">（本句暂无中文，专注聆听，按 R 偷看英文）</span>` : '');
+                      const listenCardHtml = backlogMode === 'reveal' ? renderRevealListenCardHtml(enRes.matchedIds) : '';
+                      return `${listenCardHtml}<span class="lyric-en">${enRes.html}</span>${zhHtml ? `<span class="lyric-zh">${zhHtml}</span>` : ''}`;
                     })()}
+                  </span>
+                  <span class="lyric-right">
+                    <span class="cue-peek-btn" role="button" tabindex="0" data-peek-idx="${idx}" title="重听并临时展开本句 (快捷键 R)">👁</span>
                   </span>
                 </div>`;
             }).join('');
           })()}
+          ${backlogMode === 'reveal' ? renderRevealRemainingBarHtml() : ''}
         </div>
       </div>`;
 
@@ -3486,10 +5292,8 @@ export async function mountAudioStudio(mountEl, doc, trackOrCourse, courseArg, h
               <span id="avg-scene-location">SCENE · ${esc(initTurn.scene || sceneSetting)}</span>
             </span>
             <div class="lyrics-mode-group">
-              <button type="button" class="transport-btn ${state.dialogueMode === 'blind' ? 'active' : ''}" data-dmode="blind">盲听隐藏</button>
-              <button type="button" class="transport-btn ${state.dialogueMode === 'cloze' ? 'active' : ''}" data-dmode="cloze">挖空 Cloze</button>
-              <button type="button" class="transport-btn ${state.dialogueMode === 'full' ? 'active' : ''}" data-dmode="full">显示全文</button>
-              ${state.dialogueMode === 'cloze' ? `<button type="button" class="transport-btn" id="dlg-reveal-all">全部揭晓</button>` : ''}
+              ${renderSubtitleModeGroupHtml({ includeCloze: true })}
+              ${effMode === 'cloze' ? `<button type="button" class="transport-btn" id="dlg-reveal-all">全部揭晓</button>` : ''}
             </div>
           </div>`;
 
@@ -3544,7 +5348,7 @@ export async function mountAudioStudio(mountEl, doc, trackOrCourse, courseArg, h
           </div>
 
           <div class="avg-dialog-wrap">
-            <div class="avg-dialog-box" id="avg-dialog-box">
+            <div class="avg-dialog-box" id="avg-dialog-box" data-submode="${esc(effMode)}">
               <div class="avg-dialog-head">
                 <div class="avg-nameplate ${speakerClass(initCanon)}" id="avg-nameplate">
                   ${initAv ? `<img id="avg-nameplate-img" src="${esc(initAv)}" alt="${esc(initCanon)}">` : ''}
@@ -3554,6 +5358,7 @@ export async function mountAudioStudio(mountEl, doc, trackOrCourse, courseArg, h
                 <div class="avg-turn-counter" id="avg-turn-counter">TURN ${String(state.dialogueTurnIdx + 1).padStart(2, '0')} / ${String(turns.length).padStart(2, '0')} · ${fmtTime(initTurn.start_s ?? 0)}</div>
               </div>
 
+              <div class="avg-prev-reveal" id="avg-prev-reveal" hidden></div>
               <div class="avg-dialog-text" id="avg-dialog-text"></div>
               <div class="avg-dialog-zh" id="avg-dialog-zh" hidden></div>
 
@@ -3563,9 +5368,9 @@ export async function mountAudioStudio(mountEl, doc, trackOrCourse, courseArg, h
                   <span id="avg-status-hint">${turns.length} 话轮 · 音频驱动同步演出</span>
                 </span>
                 <div class="avg-controls-right">
-                  <button type="button" class="transport-btn" id="avg-prev-turn" title="上一句">⏮ 上一句</button>
-                  <button type="button" class="transport-btn" id="avg-replay-turn" title="重听本句">↻ 重听本句</button>
-                  <button type="button" class="transport-btn" id="avg-next-turn" title="下一句">⏭ 下一句</button>
+                  <button type="button" class="transport-btn" id="avg-prev-turn" title="上一句">${AS_ICONS.prev} 上一句</button>
+                  <button type="button" class="transport-btn" id="avg-replay-turn" title="${isPeekMode ? '回放本句并临时展开完整字幕 (快捷键 R)' : '重听本句 (快捷键 R)'}">${isPeekMode ? '👁 偷看本句' : '↻ 重听本句'}</button>
+                  <button type="button" class="transport-btn" id="avg-next-turn" title="下一句">下一句 ${AS_ICONS.next}</button>
                   <button type="button" class="transport-btn ${state.dialogueLogOpen ? 'active' : ''}" id="avg-toggle-log">📜 剧本回看 (Log)</button>
                 </div>
               </div>
@@ -3580,6 +5385,9 @@ export async function mountAudioStudio(mountEl, doc, trackOrCourse, courseArg, h
 
     bindTransportBlock(spec);
     bindLyricsScrollPause();
+    bindSubtitleModeButtons();
+    bindRevealRemainingBar();
+    bindLyricPeekButtons(spec);
 
     stageRight.querySelectorAll('.js-turn-av').forEach(img => {
       img.addEventListener('error', () => { if (img.parentNode) img.parentNode.style.display = 'none'; }, { once: true });
@@ -3588,6 +5396,7 @@ export async function mountAudioStudio(mountEl, doc, trackOrCourse, courseArg, h
     const jumpToTurn = idx => {
       if (!turns.length) return;
       const clamped = Math.max(0, Math.min(turns.length - 1, idx));
+      clearPeek({ silent: true });
       state.dialogueTurnIdx = clamped;
       const tn = turns[clamped];
       const st = tn?.start_s ?? 0;
@@ -3597,12 +5406,6 @@ export async function mountAudioStudio(mountEl, doc, trackOrCourse, courseArg, h
       syncStageAtTime(st);
     };
 
-    stageRight.querySelectorAll('[data-dmode]').forEach(btn => {
-      btn.onclick = () => {
-        state.dialogueMode = btn.dataset.dmode;
-        renderStage();
-      };
-    });
     const revealAllCloze = () => {
       stageRight.querySelectorAll('.cloze-blank').forEach(b => {
         b.textContent = b.dataset.word;
@@ -3613,7 +5416,10 @@ export async function mountAudioStudio(mountEl, doc, trackOrCourse, courseArg, h
     stageRight.querySelector('#dlg-reveal-all-log')?.addEventListener('click', revealAllCloze);
 
     stageRight.querySelector('#avg-prev-turn')?.addEventListener('click', () => jumpToTurn(state.dialogueTurnIdx - 1));
-    stageRight.querySelector('#avg-replay-turn')?.addEventListener('click', () => jumpToTurn(state.dialogueTurnIdx));
+    stageRight.querySelector('#avg-replay-turn')?.addEventListener('click', () => {
+      if (isPeekMode) triggerPeekCue(spec, state.dialogueTurnIdx, { rewind: true });
+      else jumpToTurn(state.dialogueTurnIdx);
+    });
     stageRight.querySelector('#avg-next-turn')?.addEventListener('click', () => jumpToTurn(state.dialogueTurnIdx + 1));
 
     // Touch gestures on dialogue card: horizontal swipe -> next/prev turn, double-tap text -> replay current turn
@@ -3669,7 +5475,8 @@ export async function mountAudioStudio(mountEl, doc, trackOrCourse, courseArg, h
           const now = Date.now();
           if (now - lastTapTs < 320) {
             lastTapTs = 0;
-            jumpToTurn(state.dialogueTurnIdx);
+            if (isPeekMode) triggerPeekCue(spec, state.dialogueTurnIdx, { rewind: true });
+            else jumpToTurn(state.dialogueTurnIdx);
             pulseBox();
           } else {
             lastTapTs = now;
@@ -3732,7 +5539,7 @@ export async function mountAudioStudio(mountEl, doc, trackOrCourse, courseArg, h
           <div class="cinema-lightbox-actions">
             <button type="button" class="cinema-lightbox-btn" id="cinema-lb-prev">← 上一幕</button>
             <button type="button" class="cinema-lightbox-btn" id="cinema-lb-next">下一幕 →</button>
-            <button type="button" class="cinema-lightbox-btn is-close" id="cinema-lb-close">✕ 关闭</button>
+            <button type="button" class="cinema-lightbox-btn is-close" id="cinema-lb-close">${AS_ICONS.close} 关闭</button>
           </div>
         </div>
       `;
@@ -3795,7 +5602,7 @@ export async function mountAudioStudio(mountEl, doc, trackOrCourse, courseArg, h
 
     stageRight.querySelectorAll('.js-lyric-line').forEach(btn => {
       const activate = e => {
-        if (e.target.closest('.cloze-blank')) return;
+        if (e.target.closest('.cloze-blank, .cue-peek-btn')) return;
         jumpToTurn(Number(btn.dataset.idx) || 0);
       };
       btn.onclick = activate;
@@ -3822,25 +5629,36 @@ export async function mountAudioStudio(mountEl, doc, trackOrCourse, courseArg, h
       .filter(it => it.pause_start_s != null && it.pause_end_s != null)
       .map(it => ({ start: it.pause_start_s, end: it.pause_end_s }));
 
-    const lyricsBodyHtml = !state.lyricsOn
+    const isReveal = state.subtitleMode === 'reveal';
+    const isZhOnly = state.subtitleMode === 'zh_only';
+    const lyricsBodyHtml = state.subtitleMode === 'blind'
       ? renderBlindCardHtml(spec.title, isCallResp ? '盲听交互对练：先听教授/队友的真实触发句，在 4.0 秒留白内脱口接招，再听高分示范！' : '盲听句型操练：听到原声示范后，在 4.0 秒留白倒计时内脱口复述，再听原声复核！')
       : `<div class="${lyricsViewportClass()}" id="lyrics-viewport">
           ${items.map((it, idx) => {
-            const pRes = it.prompt_text ? renderEnWithVocab(it.prompt_text, vocabIndex, { wordReveal: false, esc }) : null;
-            const pZhHtml = pRes && state.showZh && it.prompt_text_zh ? renderZhWithVocab(it.prompt_text_zh, pRes.matchedIds, vocabIndex, esc) : '';
-            const rRes = renderEnWithVocab(it.text, vocabIndex, { wordReveal: false, esc });
-            const rZhHtml = state.showZh && it.text_zh ? renderZhWithVocab(it.text_zh, rRes.matchedIds, vocabIndex, esc) : '';
+            const pRes = it.prompt_text ? renderEnWithVocab(it.prompt_text, vocabIndex, { wordReveal: true, esc }) : null;
+            const pZhHtml = pRes && (state.showZh || isZhOnly) && it.prompt_text_zh ? renderZhWithVocab(it.prompt_text_zh, pRes.matchedIds, vocabIndex, esc) : '';
+            const rRes = renderEnWithVocab(it.text, vocabIndex, { wordReveal: true, esc });
+            const rZhHtml = (state.showZh || isZhOnly) && it.text_zh
+              ? renderZhWithVocab(it.text_zh, rRes.matchedIds, vocabIndex, esc)
+              : (isZhOnly ? `<span class="zh-only-fallback">（本句暂无中文，专注聆听，按 R 偷看英文）</span>` : '');
+            const allMatched = [...(pRes?.matchedIds || []), ...rRes.matchedIds];
+            const listenCardHtml = isReveal ? renderRevealListenCardHtml(allMatched) : '';
             return `
-              <button type="button" class="lyric-line js-lyric-line" data-idx="${idx}" data-start="${it.play1_start_s || 0}">
+              <div class="lyric-line js-lyric-line" role="button" tabindex="0" data-idx="${idx}" data-start="${it.play1_start_s || 0}">
                 <span class="lyric-ts">${esc(it.id || `D${idx + 1}`)}</span>
                 <span class="lyric-body">
                   ${it.function ? `<span class="cue-func-tag">${esc(it.function)}</span>` : ''}
-                  ${pRes ? `<span class="drill-prompt-line"><strong class="${speakerClass(it.prompt_speaker || 'Prof_Male')}">${esc(speakerDisplayName(it.prompt_speaker || 'Prof_Male'))}:</strong> ${pRes.html}${pZhHtml ? `<span class="lyric-zh">${pZhHtml}</span>` : ''}</span>` : ''}
-                  <span>${it.prompt_text ? `<strong class="${speakerClass(it.response_speaker || 'Lin_CN_Student')}">${esc(speakerDisplayName(it.response_speaker || 'Lin_CN_Student'))}:</strong> ` : ''}${rRes.html}</span>
+                  ${listenCardHtml}
+                  ${pRes ? `<span class="drill-prompt-line"><strong class="${speakerClass(it.prompt_speaker || 'Prof_Male')}">${esc(speakerDisplayName(it.prompt_speaker || 'Prof_Male'))}:</strong> <span class="lyric-en">${pRes.html}</span>${pZhHtml ? `<span class="lyric-zh">${pZhHtml}</span>` : ''}</span>` : ''}
+                  <span class="lyric-en">${it.prompt_text ? `<strong class="${speakerClass(it.response_speaker || 'Lin_CN_Student')}">${esc(speakerDisplayName(it.response_speaker || 'Lin_CN_Student'))}:</strong> ` : ''}${rRes.html}</span>
                   ${rZhHtml ? `<span class="lyric-zh">${rZhHtml}</span>` : ''}
                 </span>
-              </button>`;
+                <span class="lyric-right">
+                  <span class="cue-peek-btn" role="button" tabindex="0" data-peek-idx="${idx}" title="重听并临时展开本句 (快捷键 R)">👁</span>
+                </span>
+              </div>`;
           }).join('')}
+          ${isReveal ? renderRevealRemainingBarHtml() : ''}
         </div>`;
 
     stageRight.innerHTML = `
@@ -3852,12 +5670,12 @@ export async function mountAudioStudio(mountEl, doc, trackOrCourse, courseArg, h
         </div>
         <div class="drill-pause-meter"><div class="drill-pause-meter-fill" id="drill-pause-fill"></div></div>
       </div>
-      <div class="lyrics-panel">
+      <div class="lyrics-panel" data-submode="${esc(state.subtitleMode)}">
         <div class="lyrics-head">
-          <span>// ${items.length} 组${isCallResp ? '双人抛球交互对练（触发句 → ' : '高频学术功能表达（示范 #1 → '}${drills.repeat_pause_s || 4}s 留白 → ${isCallResp ? '高分示范）' : '复核 #2）'}</span>
+          <span>${items.length} 组${isCallResp ? '双人抛球交互对练（触发句 → ' : '高频学术功能表达（示范 #1 → '}${drills.repeat_pause_s || 4}s 留白 → ${isCallResp ? '高分示范）' : '复核 #2）'}</span>
           <div class="lyrics-mode-group">
             ${renderExpandBtnHtml()}
-            <button type="button" class="transport-btn ${state.lyricsOn ? 'active' : ''}" id="st-toggle-lyrics">${state.lyricsOn ? '盲听隐藏' : '开启句型'}</button>
+            ${renderSubtitleModeGroupHtml()}
           </div>
         </div>
         ${lyricsBodyHtml}
@@ -3867,17 +5685,25 @@ export async function mountAudioStudio(mountEl, doc, trackOrCourse, courseArg, h
     bindTransportBlock(spec);
     bindLyricsScrollPause();
     bindExpandBtn();
-
-    const toggleLyrics = () => { state.lyricsOn = !state.lyricsOn; renderStage(); };
-    stageRight.querySelector('#st-toggle-lyrics')?.addEventListener('click', toggleLyrics);
-    stageRight.querySelector('#st-show-lyrics-btn')?.addEventListener('click', toggleLyrics);
+    bindSubtitleModeButtons();
+    bindBlindCardActions();
+    bindRevealRemainingBar();
+    bindLyricPeekButtons(spec);
 
     stageRight.querySelectorAll('.js-lyric-line').forEach(btn => {
-      btn.onclick = () => {
+      const activate = e => {
+        if (e.target.closest('.cue-peek-btn')) return;
         const st = parseFloat(btn.dataset.start) || 0;
         ensureTrackLoaded(spec, true, st);
         state.userScrollPauseUntil = 0;
         syncStageAtTime(st);
+      };
+      btn.onclick = activate;
+      btn.onkeydown = e => {
+        if ((e.key === 'Enter' || e.key === ' ') && e.target === btn) {
+          e.preventDefault();
+          activate(e);
+        }
       };
     });
   }
@@ -4124,14 +5950,14 @@ export async function mountAudioStudio(mountEl, doc, trackOrCourse, courseArg, h
                   ${state.qaPhase === 'listening' ? `<button type="button" class="avg-choice-btn" id="qa-skip-buffer">⚡ 跳过听题 → 3s 缓冲</button>` : ''}
                   ${state.qaPhase === 'buffer' ? `<button type="button" class="avg-choice-btn active" id="qa-skip-speak">🎙️ 跳过缓冲 → 45s 作答</button>` : ''}
                   ${state.qaPhase === 'speaking' ? `
-                    <button type="button" class="avg-choice-btn" id="qa-pause-btn">${state.qaPaused ? '▶ 继续计时' : '❚❚ 暂停计时'}</button>
+                    <button type="button" class="avg-choice-btn" id="qa-pause-btn">${state.qaPaused ? `${AS_ICONS.play} 继续计时` : `${AS_ICONS.pause} 暂停计时`}</button>
                     <button type="button" class="avg-choice-btn" id="qa-add-15">+15s</button>
                     <button type="button" class="avg-choice-btn active" id="qa-finish-now">✓ 完成本题</button>
                   ` : ''}
                   ${state.qaPhase === 'done' ? `<button type="button" class="avg-choice-btn" id="qa-restart-45">↻ 重新 45s</button>` : ''}
                   <button type="button" class="avg-choice-btn ${state.qaShowHint ? 'active' : ''}" id="qa-toggle-hint">💡 应答思路卡（查看中文提示 / 缓冲句）</button>
                   <button type="button" class="avg-choice-btn ${state.qaShowText ? 'active' : ''}" id="qa-toggle-text">${state.qaShowText ? '隐藏追问原文' : '👁 查看追问原文'}</button>
-                  <a class="transport-btn" href="${esc(resolveTrackUrl(item.file))}" download>↓ ${esc(item.id)}.mp3</a>
+                  <a class="transport-btn" href="${esc(resolveTrackUrl(item.file))}" download>↓ ${esc((item.file || '').split('/').pop() || (item.id + '.webm'))}</a>
                 ` : ''}
               </div>
 
@@ -4202,6 +6028,7 @@ export async function mountAudioStudio(mountEl, doc, trackOrCourse, courseArg, h
     const spec = getActiveTrackSpec();
     if (!spec || state.tab === 'qa_box') return;
 
+    ensureRevealTrackReset(spec);
     const loaded = isThisTrackLoaded(spec);
     const t = loaded
       ? (engine.pendingResumeTime !== null && engine.pendingResumeUrl === spec.url ? engine.pendingResumeTime : cur)
@@ -4249,6 +6076,15 @@ export async function mountAudioStudio(mountEl, doc, trackOrCourse, courseArg, h
     const findCueIdx = (cues, padEnd = 0.12) => {
       if (!cues || !cues.length) return -1;
       for (let i = 0; i < cues.length; i++) {
+        const s = cues[i].start_s ?? 0;
+        const e = cues[i].end_s ?? 9999;
+        const nextS = (i + 1 < cues.length) ? (cues[i + 1].start_s ?? e) : (e + padEnd);
+        const upper = Math.max(s + 0.05, Math.min(e + padEnd, nextS));
+        if (t >= s - 0.05 && t < upper) {
+          return i;
+        }
+      }
+      for (let i = 0; i < cues.length; i++) {
         if (t >= (cues[i].start_s ?? 0) - 0.05 && t <= (cues[i].end_s ?? 9999) + padEnd) {
           return i;
         }
@@ -4264,11 +6100,29 @@ export async function mountAudioStudio(mountEl, doc, trackOrCourse, courseArg, h
     };
 
     let activeIdx = -1;
-    if (state.tab === 'episode_intro' || state.tab === 'episode_outro') {
+    let drillPhase = 'idle', drillActiveItem = null, drillPauseLeft = 0, drillPauseTotal = drills?.repeat_pause_s || 4.0;
+    if (state.tab === 'vocab_breakdown' && !vocabBreakdown) {
+      syncVocabPlaylistUI();
+      return;
+    }
+    if (state.tab === 'episode_intro' || state.tab === 'episode_outro' || state.tab === 'vocab_breakdown' || state.tab === 'zh_breakdown') {
       const cues = state.activeCues.length ? state.activeCues : (spec.raw?.turns || []);
       activeIdx = findCueIdx(cues, 0.12);
       if (activeIdx >= 0 && cues[activeIdx]?.speaker) {
         updateVinylCenterPortrait(cues[activeIdx].speaker);
+      }
+      if (state.tab === 'vocab_breakdown' || state.tab === 'zh_breakdown') {
+        const curSec = (activeIdx >= 0 && cues[activeIdx]?.section) ? String(cues[activeIdx].section).trim() : '';
+        const pills = stageRight.querySelectorAll('.zh-section-pill');
+        if (pills.length) {
+          let activePillIdx = 0;
+          pills.forEach((p, pi) => {
+            const pSt = parseFloat(p.dataset.start) || 0;
+            if (curSec && p.textContent.trim() === curSec) activePillIdx = pi;
+            else if (!curSec && t >= pSt - 0.1) activePillIdx = pi;
+          });
+          pills.forEach((p, pi) => p.classList.toggle('is-active', pi === activePillIdx));
+        }
       }
     } else if (state.tab === 'readings') {
       const cues = state.activeCues.length ? state.activeCues : (spec.raw?.turns || spec.raw?.sentences || []);
@@ -4300,10 +6154,53 @@ export async function mountAudioStudio(mountEl, doc, trackOrCourse, courseArg, h
           activeIdx = Math.max(0, Math.min(turns.length - 1, state.dialogueTurnIdx));
         }
       }
+    } else if (state.tab === 'drills') {
+      const items = drills?.items || [];
+      for (let i = 0; i < items.length; i++) {
+        const it = items[i];
+        if (t >= it.play1_start_s - 0.08 && t <= it.play2_end_s + 0.12) {
+          activeIdx = i;
+          drillActiveItem = it;
+          if (t < it.play1_end_s) drillPhase = 'play1';
+          else if (t < it.pause_end_s) {
+            drillPhase = 'pause';
+            drillPauseTotal = Math.max(0.5, it.pause_end_s - it.pause_start_s);
+            drillPauseLeft = Math.max(0, it.pause_end_s - t);
+          } else drillPhase = 'play2';
+          break;
+        }
+      }
+    }
+
+    // Auto-clear temporary single-sentence peek when playback moves to another cue or finishes the peeked cue
+    if (state.peekCueIdx >= 0) {
+      if (!loaded || currentTrack()?.url !== state.peekTrackUrl) {
+        clearPeek({ silent: true });
+      } else if (Date.now() >= state.peekGraceUntil) {
+        if ((activeIdx >= 0 && activeIdx !== state.peekCueIdx) || (state.peekEndS != null && t > state.peekEndS + 0.18 && engine.isPlaying)) {
+          clearPeek({ silent: true });
+        }
+      }
+    }
+    stageRight.querySelector('#st-peek-cue')?.classList.toggle('active', state.peekCueIdx >= 0);
+
+    if (state.tab === 'dialogue') {
+      const turns = dialogue?.turns || [];
       if (activeIdx >= 0 && turns[activeIdx]) {
         state.dialogueTurnIdx = activeIdx;
         const tn = turns[activeIdx];
         const canon = normalizeSpeakerId(tn.speaker) || 'Prof_Male';
+        const effMode = getEffectiveSubMode('dialogue');
+
+        if (effMode === 'reveal' && loaded && turns.length) {
+          if (activeIdx > 0 && activeIdx - 1 > state.unlockedUpToIdx) {
+            state.unlockedUpToIdx = activeIdx - 1;
+          }
+          const lastEnd = turns[turns.length - 1]?.end_s ?? dur;
+          if (activeIdx === turns.length - 1 && lastEnd > 0 && t >= lastEnd - 0.08 && !engine.isPlaying) {
+            state.unlockedUpToIdx = turns.length - 1;
+          }
+        }
 
         // 0. Sync 5-Frame Audio Cinema Backdrop & Dynamic Mood Grading
         const avgSceneEl = refs.avgSceneEl || stageRight.querySelector('#avg-scene');
@@ -4394,15 +6291,59 @@ export async function mountAudioStudio(mountEl, doc, trackOrCourse, courseArg, h
           if (avgSceneEl.dataset.mood !== nextMood) avgSceneEl.dataset.mood = nextMood;
         }
 
+        const isUnlocked = effMode !== 'reveal' || activeIdx <= state.unlockedUpToIdx;
+        const isPeeked = state.peekCueIdx === activeIdx;
+        const dlgBoxEl = stageRight.querySelector('#avg-dialog-box');
+        if (dlgBoxEl) dlgBoxEl.classList.toggle('is-peeked', isPeeked);
+
+        const prevEl = stageRight.querySelector('#avg-prev-reveal');
+        if (prevEl) {
+          if (effMode === 'reveal' && activeIdx > 0 && turns[activeIdx - 1]) {
+            const prevIdx = activeIdx - 1;
+            if (state.renderedAvgPrevIdx !== prevIdx || state.renderedAvgShowZh !== state.showZh) {
+              state.renderedAvgPrevIdx = prevIdx;
+              const prevTn = turns[prevIdx];
+              const pEnRes = renderEnWithVocab(prevTn.text, vocabIndex, { wordReveal: false, esc });
+              const pZhHtml = state.showZh && prevTn.text_zh ? renderZhWithVocab(prevTn.text_zh, pEnRes.matchedIds, vocabIndex, esc) : '';
+              prevEl.innerHTML = `
+                <div class="avg-prev-head">
+                  <span>✓ 刚听完核对 · ${esc(speakerDisplayName(prevTn.speaker))}</span>
+                  <button type="button" class="avg-prev-replay-btn" data-prev-idx="${prevIdx}">↺ 重听上句</button>
+                </div>
+                <div class="avg-prev-en">${pEnRes.html}</div>
+                ${pZhHtml ? `<div class="avg-prev-zh">${pZhHtml}</div>` : ''}`;
+              prevEl.querySelector('.avg-prev-replay-btn')?.addEventListener('click', e => {
+                e.stopPropagation();
+                clearPeek({ silent: true });
+                state.dialogueTurnIdx = prevIdx;
+                const st = prevTn.start_s ?? 0;
+                ensureTrackLoaded(spec, true, st);
+                state.userScrollPauseUntil = 0;
+                updateVinylCenterPortrait(prevTn.speaker || '');
+                syncStageAtTime(st);
+                syncPopoutView(st);
+              });
+            }
+            prevEl.hidden = false;
+          } else {
+            prevEl.hidden = true;
+            state.renderedAvgPrevIdx = -2;
+          }
+        }
+
         const turnChanged =
           state.renderedAvgTurnIdx !== activeIdx ||
-          state.renderedAvgMode !== state.dialogueMode ||
+          state.renderedAvgMode !== effMode ||
+          state.renderedAvgUnlocked !== isUnlocked ||
+          state.renderedAvgPeeked !== isPeeked ||
           state.renderedAvgShowZh !== state.showZh;
 
         const dlgTextEl = refs.dlgTextEl || stageRight.querySelector('#avg-dialog-text');
         if (turnChanged) {
           state.renderedAvgTurnIdx = activeIdx;
-          state.renderedAvgMode = state.dialogueMode;
+          state.renderedAvgMode = effMode;
+          state.renderedAvgUnlocked = isUnlocked;
+          state.renderedAvgPeeked = isPeeked;
           state.renderedAvgShowZh = state.showZh;
           state.renderedAvgLitIdx = -1;
           state.renderedAvgSpokenAll = false;
@@ -4442,9 +6383,21 @@ export async function mountAudioStudio(mountEl, doc, trackOrCourse, courseArg, h
           // 3. Render dialogue text & Chinese subtitle line once per turn/mode change
           let avgEnMatched = [];
           if (dlgTextEl) {
-            if (state.dialogueMode === 'blind') {
-              dlgTextEl.innerHTML = `<div class="avg-blind-prompt">🎧 盲听模式已开启 · 专注辨别 ${esc(speakerDisplayName(canon))} 的语气与立场，点击上方「显示全文」随时揭晓。</div>`;
-            } else if (state.dialogueMode === 'cloze') {
+            if (effMode === 'reveal' && !isUnlocked && !isPeeked) {
+              const enRes = renderEnWithVocab(tn.text, vocabIndex, { wordReveal: false, esc });
+              const statusText = loaded && (engine.isPlaying || t > 0)
+                ? `正在聆听 ${speakerDisplayName(canon)} · 播完自动移至上方核对`
+                : `准备聆听 ${speakerDisplayName(canon)} · 点击播放，听完自动核对`;
+              dlgTextEl.innerHTML = renderRevealListenCardHtml(enRes.matchedIds, { statusText });
+            } else if (effMode === 'zh_only' && !isPeeked) {
+              const enRes = renderEnWithVocab(tn.text, vocabIndex, { wordReveal: false, esc });
+              const zhHtml = tn.text_zh
+                ? renderZhWithVocab(tn.text_zh, enRes.matchedIds, vocabIndex, esc)
+                : '（本句暂无中文翻译，专注聆听原声，按 R 偷看英文）';
+              dlgTextEl.innerHTML = `<div class="zh-only-text">${zhHtml}</div>`;
+            } else if (effMode === 'blind' && !isPeeked) {
+              dlgTextEl.innerHTML = `<div class="avg-blind-prompt">🎧 盲听模式已开启 · 按 R 或点击下方「👁 偷看本句」可重播并临时揭晓 ${esc(speakerDisplayName(canon))} 的当前台词。</div>`;
+            } else if (effMode === 'cloze') {
               dlgTextEl.innerHTML = buildClozeHtml(tn.text, activeIdx, esc);
               dlgTextEl.querySelectorAll('.cloze-blank').forEach(b => {
                 b.onclick = e => {
@@ -4463,7 +6416,7 @@ export async function mountAudioStudio(mountEl, doc, trackOrCourse, courseArg, h
 
           const dlgZhEl = refs.dlgZhEl || stageRight.querySelector('#avg-dialog-zh');
           if (dlgZhEl) {
-            const showThisZh = state.showZh && state.dialogueMode === 'full' && Boolean(tn.text_zh);
+            const showThisZh = state.showZh && Boolean(tn.text_zh) && (effMode === 'full' || (effMode === 'reveal' && (isUnlocked || isPeeked)) || ((effMode === 'zh_only' || effMode === 'blind') && isPeeked));
             if (dlgZhEl.hidden !== !showThisZh) dlgZhEl.hidden = !showThisZh;
             const nextZhHtml = showThisZh ? renderZhWithVocab(tn.text_zh, avgEnMatched, vocabIndex, esc) : '';
             if (dlgZhEl.dataset.zhHtml !== nextZhHtml) {
@@ -4473,7 +6426,18 @@ export async function mountAudioStudio(mountEl, doc, trackOrCourse, courseArg, h
           }
         }
 
-        if (dlgTextEl && state.dialogueMode === 'full') {
+        if (dlgTextEl && effMode === 'reveal' && !isUnlocked && !isPeeked) {
+          const barFill = dlgTextEl.querySelector('.reveal-listen-bar-fill');
+          if (barFill) {
+            const startS = tn.start_s ?? 0;
+            const spanDur = Math.max(0.25, (tn.end_s ?? (startS + 2)) - startS);
+            const p = loaded ? Math.max(0, Math.min(100, ((t - startS) / spanDur) * 100)) : 0;
+            const wStr = `${p.toFixed(1)}%`;
+            if (barFill.style.width !== wStr) barFill.style.width = wStr;
+          }
+        }
+
+        if (dlgTextEl && (effMode === 'full' || (effMode === 'reveal' && (isUnlocked || isPeeked)) || ((effMode === 'zh_only' || effMode === 'blind') && isPeeked))) {
           const words = state.cachedDlgWords || (state.cachedDlgWords = dlgTextEl.querySelectorAll('.avg-word'));
           const totalW = words.length;
           if (totalW > 0) {
@@ -4494,57 +6458,41 @@ export async function mountAudioStudio(mountEl, doc, trackOrCourse, courseArg, h
         }
       }
     } else if (state.tab === 'drills') {
-      const items = drills?.items || [];
       const liveStage = refs.liveStage || stageRight.querySelector('#drill-live-stage');
-      let phase = 'idle', activeItem = null, pauseLeft = 0, pauseTotal = drills?.repeat_pause_s || 4.0;
-      for (let i = 0; i < items.length; i++) {
-        const it = items[i];
-        if (t >= it.play1_start_s - 0.08 && t <= it.play2_end_s + 0.12) {
-          activeIdx = i;
-          activeItem = it;
-          if (t < it.play1_end_s) phase = 'play1';
-          else if (t < it.pause_end_s) {
-            phase = 'pause';
-            pauseTotal = Math.max(0.5, it.pause_end_s - it.pause_start_s);
-            pauseLeft = Math.max(0, it.pause_end_s - t);
-          } else phase = 'play2';
-          break;
-        }
-      }
       if (liveStage) {
-        const nextStageCls = `drill-live-stage ${phase !== 'idle' ? 'phase-' + phase : ''}`;
+        const nextStageCls = `drill-live-stage ${drillPhase !== 'idle' ? 'phase-' + drillPhase : ''}`;
         if (liveStage.className !== nextStageCls) liveStage.className = nextStageCls;
         const badgeEl = refs.badgeEl || liveStage.querySelector('#drill-phase-badge');
         const numEl = refs.numEl || liveStage.querySelector('#drill-countdown-num');
         const fillEl = refs.fillEl || liveStage.querySelector('#drill-pause-fill');
-        if (!activeItem) {
+        if (!drillActiveItem) {
           setTextIfChanged(badgeEl, '⏸ 准备开始 · 点击播放或任意句型');
-          setTextIfChanged(numEl, `${pauseTotal.toFixed(1)}s 留白`);
+          setTextIfChanged(numEl, `${drillPauseTotal.toFixed(1)}s 留白`);
           if (fillEl && fillEl.style.width !== '0%') fillEl.style.width = '0%';
-        } else if (phase === 'play1') {
-          const isCr = Boolean(activeItem.prompt_text);
-          if (isCr && activeItem.prompt_speaker) updateVinylCenterPortrait(activeItem.prompt_speaker);
+        } else if (drillPhase === 'play1') {
+          const isCr = Boolean(drillActiveItem.prompt_text);
+          if (isCr && drillActiveItem.prompt_speaker) updateVinylCenterPortrait(drillActiveItem.prompt_speaker);
           setTextIfChanged(
             badgeEl,
             isCr
-              ? `▶ ${activeItem.id} ${speakerDisplayName(activeItem.prompt_speaker || 'Prof_Male')} 抛球 · 听清语境`
-              : `▶ ${activeItem.id} 原声示范 #1 · 听重音与语调`
+              ? `${AS_ICONS.play} ${drillActiveItem.id} ${speakerDisplayName(drillActiveItem.prompt_speaker || 'Prof_Male')} 抛球 · 听清语境`
+              : `${AS_ICONS.play} ${drillActiveItem.id} 原声示范 #1 · 听重音与语调`
           );
           setTextIfChanged(numEl, isCr ? '听提问' : '听示范');
           if (fillEl && fillEl.style.width !== '0%') fillEl.style.width = '0%';
-        } else if (phase === 'pause') {
-          setTextIfChanged(badgeEl, `🎙️ ${activeItem.id} 留白接招 · 请立刻大声开口作答！`);
-          setTextIfChanged(numEl, `${pauseLeft.toFixed(1)}s`);
-          const pctFill = `${Math.min(100, ((pauseTotal - pauseLeft) / pauseTotal) * 100).toFixed(1)}%`;
+        } else if (drillPhase === 'pause') {
+          setTextIfChanged(badgeEl, `🎙️ ${drillActiveItem.id} 留白接招 · 请立刻大声开口作答！`);
+          setTextIfChanged(numEl, `${drillPauseLeft.toFixed(1)}s`);
+          const pctFill = `${Math.min(100, ((drillPauseTotal - drillPauseLeft) / drillPauseTotal) * 100).toFixed(1)}%`;
           if (fillEl && fillEl.style.width !== pctFill) fillEl.style.width = pctFill;
         } else {
-          const isCr = Boolean(activeItem.prompt_text);
-          if (activeItem.response_speaker) updateVinylCenterPortrait(activeItem.response_speaker);
+          const isCr = Boolean(drillActiveItem.prompt_text);
+          if (drillActiveItem.response_speaker) updateVinylCenterPortrait(drillActiveItem.response_speaker);
           setTextIfChanged(
             badgeEl,
             isCr
-              ? `✓ ${activeItem.id} ${speakerDisplayName(activeItem.response_speaker || 'Lin_CN_Student')} 高分示范回应`
-              : `✓ ${activeItem.id} 原声复核 #2 · 核验节奏发音`
+              ? `✓ ${drillActiveItem.id} ${speakerDisplayName(drillActiveItem.response_speaker || 'Lin_CN_Student')} 高分示范回应`
+              : `✓ ${drillActiveItem.id} 原声复核 #2 · 核验节奏发音`
           );
           setTextIfChanged(numEl, '示范');
           if (fillEl && fillEl.style.width !== '100%') fillEl.style.width = '100%';
@@ -4552,10 +6500,104 @@ export async function mountAudioStudio(mountEl, doc, trackOrCourse, courseArg, h
       }
     }
 
-    // Apply active class + smooth 240ms container-only centering + word-by-word karaoke reveal
+    // Blind card inline temporary peek
+    if (state.tab !== 'dialogue' && state.tab !== 'qa_box' && state.subtitleMode === 'blind') {
+      const slot = stageRight.querySelector('#blind-peek-slot');
+      if (slot) {
+        if (state.peekCueIdx >= 0) {
+          const cues = getCurrentCueList(spec);
+          const cue = cues[state.peekCueIdx];
+          if (cue) {
+            const renderKey = `${spec.url}:${state.peekCueIdx}:${state.showZh ? 1 : 0}`;
+            if (state.blindPeekRenderedKey !== renderKey) {
+              state.blindPeekRenderedKey = renderKey;
+              const enText = cue.prompt_text ? `${cue.prompt_text} → ${cue.text || ''}` : (cue.text || '');
+              const zhText = cue.prompt_text_zh ? `${cue.prompt_text_zh} → ${cue.text_zh || ''}` : (cue.text_zh || '');
+              const enRes = renderEnWithVocab(enText, vocabIndex, { wordReveal: false, esc });
+              const zhHtml = state.showZh && zhText ? renderZhWithVocab(zhText, enRes.matchedIds, vocabIndex, esc) : '';
+              slot.innerHTML = `
+                <div class="blind-peek-head">
+                  <span>👁 临时偷看本句 · 播完自动隐藏</span>
+                  ${cue.speaker ? `<span class="cue-speaker ${speakerClass(cue.speaker)}">${esc(speakerDisplayName(cue.speaker))}</span>` : ''}
+                </div>
+                <div class="blind-peek-en">${enRes.html}</div>
+                ${zhHtml ? `<div class="blind-peek-zh">${zhHtml}</div>` : ''}`;
+            }
+            slot.hidden = false;
+          } else {
+            slot.hidden = true;
+          }
+        } else if (!slot.hidden) {
+          slot.hidden = true;
+          slot.innerHTML = '';
+          state.blindPeekRenderedKey = '';
+        }
+      }
+    }
+
+    // Unlock preceding cues in reveal mode for list-based tabs
+    const listSubMode = state.tab === 'dialogue'
+      ? (getEffectiveSubMode('dialogue') === 'blind' ? 'reveal' : getEffectiveSubMode('dialogue'))
+      : state.subtitleMode;
+    const listCues = state.tab === 'dialogue' ? (dialogue?.turns || []) : getCurrentCueList(spec);
+    if (state.tab !== 'dialogue' && listSubMode === 'reveal' && loaded && listCues.length) {
+      if (activeIdx > 0 && activeIdx - 1 > state.unlockedUpToIdx) {
+        state.unlockedUpToIdx = activeIdx - 1;
+      }
+      const lastEnd = listCues[listCues.length - 1]?.end_s ?? dur;
+      if (activeIdx === listCues.length - 1 && lastEnd > 0 && t >= lastEnd - 0.08 && !engine.isPlaying) {
+        state.unlockedUpToIdx = listCues.length - 1;
+      }
+    }
+
+    // Apply active class + reveal/peek state + smooth 240ms container-only centering + word-by-word karaoke reveal
     const nextLineIdx = loaded ? activeIdx : -1;
     const lines = refs.lines || stageRight.querySelectorAll('.js-lyric-line');
     let activeEl = nextLineIdx >= 0 ? (lines[nextLineIdx] || null) : null;
+    if (listSubMode === 'reveal' && lines.length) {
+      const rawFocus = (loaded && activeIdx >= 0)
+        ? activeIdx
+        : (state.tab === 'dialogue' ? Math.max(0, activeIdx) : Math.max(0, state.unlockedUpToIdx + 1));
+      const focusIdx = Math.max(0, Math.min(lines.length - 1, rawFocus));
+      lines.forEach((el, idx) => {
+        const isUnlocked = idx <= state.unlockedUpToIdx;
+        const isPeeked = state.peekCueIdx === idx;
+        const isListeningNow = !isUnlocked && !isPeeked && idx === focusIdx;
+        const isFuture = !isUnlocked && !isPeeked && idx > focusIdx;
+        el.classList.toggle('is-revealed', isUnlocked);
+        el.classList.toggle('is-peeked', isPeeked);
+        el.classList.toggle('is-listening-now', isListeningNow);
+        el.classList.toggle('is-future-hidden', isFuture);
+        if (isListeningNow) {
+          const stEl = el.querySelector('.reveal-listen-status');
+          if (stEl) {
+            setTextIfChanged(stEl, loaded && (engine.isPlaying || t > 0) ? '正在聆听 · 播完自动揭晓原文' : '准备聆听 · 点击播放，每句听完自动揭晓原文');
+          }
+          const bFill = el.querySelector('.reveal-listen-bar-fill');
+          if (bFill && listCues[idx]) {
+            const s0 = listCues[idx].start_s ?? 0;
+            const sp = Math.max(0.25, (listCues[idx].end_s ?? (s0 + 2)) - s0);
+            const p = loaded ? Math.max(0, Math.min(100, ((t - s0) / sp) * 100)) : 0;
+            const wStr = `${p.toFixed(1)}%`;
+            if (bFill.style.width !== wStr) bFill.style.width = wStr;
+          }
+        }
+      });
+      const remBar = stageRight.querySelector('#reveal-remaining-bar');
+      const remTxt = stageRight.querySelector('#reveal-remaining-text');
+      if (remBar) {
+        const highestShown = Math.max(focusIdx, state.unlockedUpToIdx, state.peekCueIdx);
+        const remaining = Math.max(0, lines.length - 1 - highestShown);
+        remBar.hidden = remaining <= 0;
+        if (remTxt && remaining > 0) {
+          setTextIfChanged(remTxt, `··· 后续还有 ${remaining} 句，随音频逐句解锁`);
+        }
+      }
+    } else {
+      lines.forEach((el, idx) => {
+        el.classList.toggle('is-peeked', state.peekCueIdx === idx);
+      });
+    }
     if (nextLineIdx !== state.lastActiveLineIdx) {
       state.lastActiveLineIdx = nextLineIdx;
       state.lastKaraokeKey = '';
@@ -4612,7 +6654,7 @@ export async function mountAudioStudio(mountEl, doc, trackOrCourse, courseArg, h
       stageCard.classList.toggle('is-playing', thisPlaying);
       const playBtn = stageRight.querySelector('#st-play');
       if (playBtn) {
-        playBtn.textContent = thisPlaying ? '❚❚' : '▶';
+        playBtn.innerHTML = thisPlaying ? AS_ICONS.pause : AS_ICONS.play;
         playBtn.classList.toggle('is-playing', thisPlaying);
       }
       const disc = stageLeft.querySelector('.vinyl-disc-svg');
@@ -4645,19 +6687,109 @@ export async function mountAudioStudio(mountEl, doc, trackOrCourse, courseArg, h
         startQaBuffer();
         return true;
       }
+      const spec = getActiveTrackSpec();
+      if (spec && getEffectiveSubMode() === 'reveal') {
+        const cues = getCurrentCueList(spec);
+        if (cues.length) {
+          state.unlockedTrackUrl = spec.url;
+          state.unlockedUpToIdx = Math.max(state.unlockedUpToIdx, cues.length - 1);
+          syncStageAtTime(spec.duration_s || 0);
+        }
+      }
       return false;
     },
+    onSubStateSync() {
+      const zhBtn = mountEl.querySelector('#stage-toggle-zh');
+      if (zhBtn) {
+        zhBtn.textContent = state.showZh ? '中文字幕: 开' : '中文字幕: 关';
+        zhBtn.classList.toggle('is-on', state.showZh);
+      }
+      if (state.dialogueCloze && SUBTITLE_MODES.includes(engine.subState.subMode)) {
+        state.dialogueCloze = false;
+      }
+      state.renderedAvgTurnIdx = -1;
+      state.renderedAvgPrevIdx = -2;
+      renderStage();
+    },
     onDetach() {
+      document.removeEventListener('keydown', onStudioKeyDown);
+      window.removeEventListener('jf:jump-zh-breakdown', onJumpZhBreakdown);
+      window.removeEventListener('jf:audio-play', onExternalAudioPlayForVp);
+      stopVocabPlaylistAudio({ silent: true });
       clearQaTimer();
       if (state.actCardTimer) { clearTimeout(state.actCardTimer); state.actCardTimer = null; }
       if (typeof state.closeCinemaLightbox === 'function') state.closeCinemaLightbox();
     },
   };
 
+  function onJumpZhBreakdown(ev) {
+    if (!stageCard.isConnected) return;
+    const d = ev?.detail || {};
+    const start_s = Number(d.start_s);
+    if (!Number.isFinite(start_s)) return;
+    const reqUrl = d.url ? joinBase(CFG.audioBase || '', d.url) : '';
+    const targetTab = d.tab || (vocabBreakdown ? 'vocab_breakdown' : 'zh_breakdown');
+    const localSpecForTab = (() => {
+      const prevTab = state.tab;
+      state.tab = targetTab;
+      const sp = getActiveTrackSpec();
+      state.tab = prevTab;
+      return sp;
+    })();
+    if (reqUrl && (!localSpecForTab || localSpecForTab.url !== reqUrl)) {
+      playTrackObject({
+        id: `ext-zh:${d.word || start_s}`,
+        url: reqUrl,
+        title: `🎙 同根词精讲 · ${d.word || ''}`,
+        subtitle: '晓彤词源词根精讲（跨讲跳转）',
+        docId: doc.id,
+        chapterId: cm.chapterId || '',
+        stage: stageNum,
+        group: 'vocab_breakdown',
+        subKey: 'vocab_breakdown',
+        duration_s: Number(d.end_s) || (start_s + 20),
+      }, { autoPlay: true, addToQueue: false, startTime: start_s });
+      return;
+    }
+    if (tabsMeta.some(t => t.id === targetTab && t.ready)) {
+      selectTab(targetTab, { notifyHost: false });
+      const spec = getActiveTrackSpec();
+      if (spec) {
+        ensureTrackLoaded(spec, true, start_s);
+        state.userScrollPauseUntil = 0;
+        syncStageAtTime(start_s);
+      }
+    }
+  }
+  window.addEventListener('jf:jump-zh-breakdown', onJumpZhBreakdown);
+
+  // Studio listening keyboard shortcuts: R = Peek & Replay current cue, [ / ] = Prev / Next cue
+  function onStudioKeyDown(e) {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (!stageCard.isConnected) return;
+    const cmdOpen = Boolean(document.getElementById('cmd-modal') && !document.getElementById('cmd-modal').hidden);
+    if (cmdOpen || document.getElementById('cinema-lightbox')) return;
+    const el = document.activeElement;
+    const tag = el?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el?.isContentEditable) return;
+    if (e.key === 'r' || e.key === 'R') {
+      e.preventDefault();
+      triggerPeekCue(getActiveTrackSpec());
+    } else if (e.key === '[') {
+      e.preventDefault();
+      jumpCueByDelta(getActiveTrackSpec(), -1);
+    } else if (e.key === ']') {
+      e.preventDefault();
+      jumpCueByDelta(getActiveTrackSpec(), 1);
+    }
+  }
+  document.addEventListener('keydown', onStudioKeyDown);
+
   // Tab Click Wiring (NEVER kills persistent playback unless user starts another track!)
   const selectTab = (tabId, { notifyHost = false } = {}) => {
     if (!tabsMeta.some(t => t.id === tabId && t.ready)) return;
     if (state.tab !== tabId) {
+      clearPeek({ silent: true });
       state.tab = tabId;
       renderStage();
     }

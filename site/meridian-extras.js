@@ -8,7 +8,14 @@ import {
   CAST_EDGES,
   TIMELINE_EVENTS,
   FACTION_META,
-} from './modules/cast-data.js?v=7706b2d6';
+} from './modules/cast-data.js?v=d6a0ee0b';
+import {
+  openWordCardDrawer,
+  toggleWordPodcast,
+  stopWordPodcast,
+  wordAudioRelPath,
+  wordKey,
+} from './modules/word-card-drawer.js?v=d6a0ee0b';
 
 function findDocIdByCourseAndCh(catalog, courseId, chId) {
   for (const s of catalog?.subjects || []) {
@@ -335,7 +342,9 @@ clipAudio.addEventListener('error', resetActiveClipBtn);
 function prepEntries(list) {
   for (const r of list || []) {
     if (r._hay === undefined) {
-      r._hay = `${r.w || ''} ${r.zh || ''} ${r.col || ''}`.toLowerCase();
+      const et = r.etym;
+      const etTxt = et ? `${et.brk || ''} ${et.root || ''} ${et.rmean || ''} ${et.note || ''} ${(et.cog || []).join(' ')}` : '';
+      r._hay = `${r.w || ''} ${r.zh || ''} ${r.col || ''} ${etTxt}`.toLowerCase();
     }
   }
   return list || [];
@@ -437,12 +446,13 @@ export async function renderEnglishLexicon(helpers) {
   let loadSeq = 0;
 
   const themeById = Object.fromEntries((data.themes || []).map(t => [t.id, t]));
+  const renderedEntryByKey = new Map();
 
   mainEl.innerHTML = `
     <a class="back-link" href="#subject/english">${icon('left')} 返回英语总目录</a>
     <section class="atlas-hero">
       <h1>12 大主题全站词库（Meridian Lexicon）</h1>
-      <p class="library-description">覆盖全系列 ${data.totalEntries.toLocaleString()} 个去重词汇与高阶短语（核心精讲 ${data.coreEntries.toLocaleString()} 词），${data.clipEntries.toLocaleString()} 个词条绑定剧集原声切片可一键试听。</p>
+      <p class="library-description">覆盖全系列 ${data.totalEntries.toLocaleString()} 个去重词汇与高阶短语（核心精讲 ${data.coreEntries.toLocaleString()} 词），${(data.deepEntries || data.totalEntries).toLocaleString()} 词已全面升级六维深度词卡 + 3声线双人播客精讲，${data.clipEntries.toLocaleString()} 词绑定剧集原声切片。</p>
       <div class="eng-hero-actions" style="margin-top:12px;">
         <a class="eng-action-btn" href="#english/universe">🕸️ 查看 25 人关系与十年图谱</a>
       </div>
@@ -455,7 +465,7 @@ export async function renderEnglishLexicon(helpers) {
       </div>
       <label class="search">
         ${icon('search')}
-        <input id="lex-search-input" type="search" placeholder="搜索英文词条、搭配或中文释义…" value="" aria-label="搜索词库">
+        <input id="lex-search-input" type="search" placeholder="搜索英文词条、词根（如 rupt / fin）、搭配或中文释义…" value="" aria-label="搜索词库">
       </label>
     </div>
 
@@ -522,7 +532,13 @@ export async function renderEnglishLexicon(helpers) {
     const tierBadge = r.tier === 'core' ? '核心精讲' : (r.tier === 'inline' ? '随文精讲' : r.cefr);
     const seasonsTxt = (r.ss || []).map(s => s.toUpperCase()).join(' / ');
     const cl = r.clip;
-    const jumpDoc = cl?.d || r.d || '';
+    const zc = r.zhClip;
+    const et = r.etym;
+    const jumpDoc = cl?.d || zc?.d || r.d || '';
+    const wk = wordKey(r.w);
+    const hasDeep = Boolean(r.hasDeep || r.deepAudio);
+    const deepRel = r.deepAudio || wordAudioRelPath(r.w);
+    renderedEntryByKey.set(wk, r);
 
     return `
       <article class="lex-card tier-${esc(r.tier)}">
@@ -540,18 +556,48 @@ export async function renderEnglishLexicon(helpers) {
         </div>
         <div class="lex-zh">${esc(r.zh)}</div>
         ${r.col ? `<div class="lex-col"><span>搭配</span> ${esc(r.col)}</div>` : ''}
+        ${et && (et.brk || et.note) ? `
+          <div class="lex-etym">
+            <div class="lex-etym-head">
+              <span class="lex-etym-lbl">🧬 词源</span>
+              ${et.root && et.root !== 'native-en' ? `<span class="lex-root-badge">${esc(et.root)}</span>` : ''}
+              ${et.brk ? `<code>${esc(et.brk)}</code>` : ''}
+            </div>
+            ${et.note ? `<div class="lex-etym-note">${esc(et.note)}</div>` : ''}
+            ${et.cog?.length ? `<div class="lex-etym-cog">同根家族：${esc(et.cog.join(' · '))}</div>` : ''}
+          </div>` : ''}
         <div class="lex-themes-row">${thBadges}</div>
+        ${hasDeep ? `
+          <div class="lex-deep-actions">
+            <button type="button" class="lex-deep-podcast-btn" data-deep-word="${esc(r.w)}" data-deep-audio="${esc(deepRel)}">🎙 双人播客精讲</button>
+            <button type="button" class="lex-deep-card-btn" data-card-key="${esc(wk)}">📖 六维深度词卡</button>
+          </div>` : ''}
         ${cl ? `
           <div class="lex-clip-box">
             <div class="lex-clip-meta">
               <span>${esc(cl.lbl)} · ${esc(cl.spk)}</span>
-              <button type="button" class="lex-play-btn"
-                      data-url="${esc(joinBase(CFG.audioBase || '', cl.u))}"
-                      data-start="${cl.s}" data-end="${cl.e}">▶ 原剧原声</button>
+              <div class="lex-clip-btns">
+                <button type="button" class="lex-play-btn"
+                        data-url="${esc(joinBase(CFG.audioBase || '', cl.u))}"
+                        data-start="${cl.s}" data-end="${cl.e}">▶ 原剧原声</button>
+                ${zc ? `
+                  <button type="button" class="lex-play-btn is-zh-clip"
+                          data-url="${esc(joinBase(CFG.audioBase || '', zc.u))}"
+                          data-start="${zc.s}" data-end="${zc.e}"
+                          title="${esc(zc.lbl || '')}">${zc.kind === 'root' && zc.root ? `🎙 同根精讲 · ${esc(zc.root)}` : '🎙 晓彤词源精讲'}</button>` : ''}
+              </div>
             </div>
             <div class="lex-clip-en">“${esc(cl.en)}”</div>
             ${cl.zh ? `<div class="lex-clip-zh">${esc(cl.zh)}</div>` : ''}
-          </div>` : ''}
+          </div>` : (zc ? `
+          <div class="lex-clip-box">
+            <div class="lex-clip-meta">
+              <span>${esc(zc.lbl || '晓彤词源精讲')} · Coach_ZH</span>
+              <button type="button" class="lex-play-btn is-zh-clip"
+                      data-url="${esc(joinBase(CFG.audioBase || '', zc.u))}"
+                      data-start="${zc.s}" data-end="${zc.e}">${zc.kind === 'root' && zc.root ? `🎙 同根精讲 · ${esc(zc.root)}` : '🎙 晓彤词源精讲'}</button>
+            </div>
+          </div>` : '')}
         <div class="lex-card-foot">
           ${jumpDoc ? `<a class="lex-jump-link" href="#read/${esc(jumpDoc)}">打开对应讲义与精读 →</a>` : ''}
         </div>
@@ -670,8 +716,21 @@ export async function renderEnglishLexicon(helpers) {
   }
 
   gridEl?.addEventListener('click', ev => {
+    const deepPlayBtn = ev.target.closest('.lex-deep-podcast-btn');
+    if (deepPlayBtn) {
+      stopClipAudio();
+      toggleWordPodcast(deepPlayBtn.dataset.deepWord || '', deepPlayBtn.dataset.deepAudio || '', deepPlayBtn, helpers);
+      return;
+    }
+    const deepCardBtn = ev.target.closest('.lex-deep-card-btn');
+    if (deepCardBtn) {
+      const rec = renderedEntryByKey.get(deepCardBtn.dataset.cardKey || '');
+      openWordCardDrawer(rec?.w || deepCardBtn.dataset.cardKey || '', rec || null, helpers);
+      return;
+    }
     const btn = ev.target.closest('.lex-play-btn');
     if (!btn) return;
+    stopWordPodcast();
     const url = btn.dataset.url;
     const s = Math.max(0, parseFloat(btn.dataset.start) || 0);
     const e = parseFloat(btn.dataset.end) || (s + 4);

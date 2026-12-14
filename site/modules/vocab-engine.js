@@ -1,6 +1,8 @@
 // Level-Calibrated Vocabulary Highlighting + Synced Chinese Engine
+import { openWordCardDrawer, toggleWordPodcast, wordAudioRelPath } from './word-card-drawer.js?v=d6a0ee0b';
+
 export const VOCAB_STORAGE_KEY = 'eng-studio-vocab';
-const VOCAB_ASSET_VER = '7706b2d6';
+const VOCAB_ASSET_VER = 'd6a0ee0b';
 
 function escHtml(v) {
   return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -260,7 +262,19 @@ export function bindVocabInteractions(containerEl, vocabIndex) {
   containerEl._vocabBound = true;
 
   let activeTarget = null;
+  let hideTimer = 0;
+  const cancelHideTimer = () => {
+    if (hideTimer) { clearTimeout(hideTimer); hideTimer = 0; }
+  };
+  const scheduleHideTip = () => {
+    cancelHideTimer();
+    hideTimer = setTimeout(() => {
+      activeTarget = null;
+      hideVocabTip();
+    }, 180);
+  };
   const showForTarget = target => {
+    cancelHideTimer();
     const idx = containerEl._vocabIndex;
     if (!idx) return;
     if (target.closest('.is-vocab-off')) return;
@@ -278,8 +292,80 @@ export function bindVocabInteractions(containerEl, vocabIndex) {
     }
 
     const tip = getVocabTipEl();
+    if (!tip.dataset.boundTipHover) {
+      tip.dataset.boundTipHover = '1';
+      tip.addEventListener('pointerenter', cancelHideTimer);
+      tip.addEventListener('pointerleave', scheduleHideTip);
+      tip.addEventListener('click', e => {
+        const deepPlayBtn = e.target.closest('.vocab-tip-deep-play');
+        if (deepPlayBtn) {
+          e.preventDefault();
+          e.stopPropagation();
+          toggleWordPodcast(
+            deepPlayBtn.dataset.word || '',
+            deepPlayBtn.dataset.audio || '',
+            deepPlayBtn,
+            { CFG: window.LECTURES_CONFIG || {} }
+          );
+          return;
+        }
+        const deepCardBtn = e.target.closest('.vocab-tip-deep-card');
+        if (deepCardBtn) {
+          e.preventDefault();
+          e.stopPropagation();
+          const curIdx = containerEl._vocabIndex;
+          const entryObj = curIdx?.byId.get(deepCardBtn.dataset.vid || '') || null;
+          openWordCardDrawer(deepCardBtn.dataset.word || '', entryObj, { CFG: window.LECTURES_CONFIG || {} });
+          activeTarget = null;
+          hideVocabTip();
+          return;
+        }
+        const playBtn = e.target.closest('.vocab-tip-play');
+        if (!playBtn) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const start_s = parseFloat(playBtn.dataset.start);
+        const end_s = parseFloat(playBtn.dataset.end);
+        const word = playBtn.dataset.word || '';
+        const tab = playBtn.dataset.tab || 'vocab_breakdown';
+        const url = playBtn.dataset.url || '';
+        if (Number.isFinite(start_s)) {
+          window.dispatchEvent(new CustomEvent('jf:jump-zh-breakdown', {
+            detail: { start_s, end_s: Number.isFinite(end_s) ? end_s : null, tab, url, word },
+          }));
+          activeTarget = null;
+          hideVocabTip();
+        }
+      });
+    }
     const badge = entry.tier === 'core' ? '核心词' : (entry.tier === 'inline' ? '随文词' : entry.level);
     const ipaTxt = entry.ipa ? `/${entry.ipa.replace(/^\/|\/$/g, '')}/` : '';
+    const et = entry.etym;
+    const etymHtml = et && (et.brk || et.note)
+      ? `<div class="vocab-tip-etym">
+           <span class="v-etym-tag">🧬 词源</span>
+           ${et.root && et.root !== 'native-en' ? `<span class="v-etym-root">${escHtml(et.root)}</span>` : ''}
+           ${et.brk ? `<code>${escHtml(et.brk)}</code>` : ''}
+           ${et.note ? `<span>${escHtml(et.note)}</span>` : ''}
+           ${et.cog?.length ? `<div class="v-etym-cog">同根：${escHtml(et.cog.join(' · '))}</div>` : ''}
+         </div>`
+      : '';
+    const hasZhClip = Boolean(entry.zhClip && Number.isFinite(entry.zhClip.s));
+    const hasDeep = Boolean(entry.hasDeep || entry.deepAudio);
+    const hasAction = hasZhClip || hasDeep;
+    const zc = entry.zhClip || {};
+    const actionLabel = (zc.kind === 'root' && zc.root)
+      ? `🎙 听同根词精讲 (${zc.root})`
+      : '🎙 跳听词源精讲';
+    const deepAudioPath = entry.deepAudio || wordAudioRelPath(entry.en);
+    const actionHtml = hasAction
+      ? `<div class="vocab-tip-actions">
+           ${hasDeep ? `<button type="button" class="vocab-tip-deep-play" data-word="${escHtml(entry.en)}" data-audio="${escHtml(deepAudioPath)}">🎙 双人精讲</button>` : ''}
+           ${hasDeep ? `<button type="button" class="vocab-tip-deep-card" data-word="${escHtml(entry.en)}" data-vid="${escHtml(entry.id)}">📖 六维深解</button>` : ''}
+           ${hasZhClip ? `<button type="button" class="vocab-tip-play" data-start="${zc.s}" data-end="${zc.e ?? ''}" data-tab="${escHtml(zc.tab || 'vocab_breakdown')}" data-url="${escHtml(zc.u || '')}" data-word="${escHtml(entry.en)}">${escHtml(actionLabel)}</button>` : ''}
+         </div>`
+      : '';
+    tip.classList.toggle('has-action', hasAction);
     tip.innerHTML = `
       <div class="vocab-tip-head">
         <strong>${escHtml(entry.en)}</strong>
@@ -289,12 +375,14 @@ export function bindVocabInteractions(containerEl, vocabIndex) {
       <div class="vocab-tip-body">
         ${entry.pos ? `<span class="vocab-tip-pos">${escHtml(entry.pos)}</span>` : ''}${escHtml(entry.zh || '')}
       </div>
+      ${etymHtml}
+      ${actionHtml}
     `;
     tip.hidden = false;
 
     const r = target.getBoundingClientRect();
-    const tw = tip.offsetWidth || 240;
-    const th = tip.offsetHeight || 64;
+    const tw = tip.offsetWidth || 260;
+    const th = tip.offsetHeight || 84;
     let left = r.left + r.width / 2 - tw / 2;
     left = Math.max(12, Math.min(window.innerWidth - tw - 12, left));
     let top = r.top - th - 8;
@@ -307,7 +395,8 @@ export function bindVocabInteractions(containerEl, vocabIndex) {
     if (e.pointerType === 'touch') return;
     const hit = e.target.closest('.vocab-hl, .vocab-hl-zh');
     if (!hit || !containerEl.contains(hit)) return;
-    if (hit === activeTarget) return;
+    cancelHideTimer();
+    if (hit === activeTarget && vocabTipEl && !vocabTipEl.hidden) return;
     showForTarget(hit);
   });
 
@@ -317,8 +406,11 @@ export function bindVocabInteractions(containerEl, vocabIndex) {
     if (!hit) return;
     const rel = e.relatedTarget?.closest?.('.vocab-hl, .vocab-hl-zh');
     if (rel && rel.dataset.vocabId === hit.dataset.vocabId && containerEl.contains(rel)) return;
-    activeTarget = null;
-    hideVocabTip();
+    if (e.relatedTarget?.closest?.('#vocab-float-tip')) {
+      cancelHideTimer();
+      return;
+    }
+    scheduleHideTip();
   });
 
   containerEl.addEventListener('click', e => {

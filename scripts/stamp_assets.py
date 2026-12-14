@@ -18,12 +18,15 @@ HASH_INPUTS = [
     "style.css",
     "fx-suite.css",
     "audio-studio.css",
+    "exercise-mode.css",
+    "tail-memory.js",
     "app.js",
     "audio-studio.js",
     "meridian-extras.js",
     "fx-suite.js",
     "theme.js",
     "config.js",
+    "data/lexicon/index.json",
 ]
 
 

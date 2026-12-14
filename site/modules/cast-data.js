@@ -1,5 +1,5 @@
 // Single source of truth for the 25 Meridian Universe characters, avatars & timeline.
-export const ASSET_VER = '7706b2d6';
+export const ASSET_VER = 'd6a0ee0b';
 
 export const AVATAR_FILES = {
   Prof_Male: 'prof_male.webp',
@@ -30,6 +30,7 @@ export const AVATAR_FILES = {
 };
 
 export const DEFAULT_SPEAKER_CAST = [
+  { id: 'Coach_ZH', role_zh: '晓彤 · 全讲精讲主理人', role_en: 'Bilingual Coach', tagline_zh: '拆透精读、词源家族、语音、三幕剧与盲盒的全能双语私教' },
   { id: 'Narrator', role_zh: 'Dr. Ethan Hale · 播客主理人', role_en: 'Podcast Host', tagline_zh: '温暖好奇的学术摆渡人，双声精读主讲' },
   { id: 'Prof_Male', role_zh: 'Dr. Julian Vance · 认知教授', role_en: 'Cognitive Science', tagline_zh: '黑咖啡重度依赖、温柔设逻辑陷阱的笑面狐狸' },
   { id: 'Prof_Female', role_zh: 'Dr. Nadia Okafor · 系主任 / 特别督察', role_en: 'Policy & Ethics Chair', tagline_zh: '惜字如金的冰山评审，以零瑕疵证据护航底线' },
@@ -87,6 +88,7 @@ export function normalizeSpeakerId(speakerId) {
   if (s.includes('alex')) return 'Alex_Intl';
   if (s.includes('maya')) return 'Maya_Intl';
   if (s.includes('ta') || s.includes('admin') || s.includes('staff')) return 'TA_Admin';
+  if (s.includes('coach_zh') || s.includes('xiaotong') || s.includes('晓彤')) return 'Coach_ZH';
   if (s.includes('narrator') || s.includes('host')) return 'Narrator';
   return '';
 }
@@ -94,6 +96,7 @@ export function normalizeSpeakerId(speakerId) {
 export function speakerDisplayName(speakerId) {
   const canon = normalizeSpeakerId(speakerId) || String(speakerId || 'Narrator');
   switch (canon) {
+    case 'Coach_ZH': return '晓彤 · 全讲精讲';
     case 'Prof_Male': return 'Dr. Julian Vance';
     case 'Prof_Female': return 'Dr. Nadia Okafor';
     case 'Lin_CN_Student': return 'Claire Shen';

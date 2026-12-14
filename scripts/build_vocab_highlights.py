@@ -9,16 +9,33 @@ from __future__ import annotations
 import csv
 import json
 import re
+import sys
 import urllib.request
 from collections import defaultdict
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
+
+from word_card_utils import sanitize_cognates, word_audio_rel_path, word_key
+
+ROOT = SCRIPT_DIR.parent
 SITE_DIR = ROOT / "site"
 CATALOG_PATH = SITE_DIR / "data" / "catalog.json"
 VOCAB_OUT_DIR = SITE_DIR / "data" / "vocab"
 CACHE_DIR = ROOT / ".cache"
 ECDICT_PATH = CACHE_DIR / "ecdict.csv"
+COMPACT_CARDS_JSON = Path("/home/zhu/讲义/英语/word_deep_cards.json")
+
+COURSE_DIR_BY_ID = {
+    "english-01-a98e41": Path("/home/zhu/讲义/英语/学术英语听说36讲"),
+    "english-02-e8c99c": Path("/home/zhu/讲义/英语/情景英语第二季-跨海之年24讲"),
+    "english-03-9feff8": Path("/home/zhu/讲义/英语/情景英语第三季-暗流深水24讲"),
+    "english-04-fn16": Path("/home/zhu/讲义/英语/情景英语番外篇-离岸地图16讲"),
+    "english-05-ah08": Path("/home/zhu/讲义/英语/情景英语番外篇-打烊之后8讲"),
+}
+GLOBAL_ETYM_CACHE_PATH = Path("/home/zhu/讲义/英语/lexicon_etymology_cache.json")
 
 ECDICT_URLS = [
     "https://raw.githubusercontent.com/skywind3000/ECDICT/master/ecdict.csv",
@@ -180,11 +197,14 @@ EN_STOPWORDS = {
 
 PROPER_NOUN_DENYLIST = {
     "claire", "shen", "ethan", "hale", "devon", "brooks", "priya", "nair",
-    "toby", "julian", "vance", "nadia", "okafor", "marcus", "bell", "elena",
+    "toby", "cho", "julian", "vance", "nadia", "okafor", "marcus", "bell", "elena",
     "rostova", "victor", "vargas", "rachel", "thorne", "moreau", "jean-luc",
     "mateo", "silva", "henrik", "lindqvist", "callum", "reed", "sonia",
     "alvarez", "astrid", "solberg", "bjorn", "frank", "moretti", "hannah",
     "patel", "selene", "vermeer", "george", "lindholm", "naomi", "bennett",
+    "kenji", "sato", "tor", "falk", "martin", "krog",
+    "ny-alesund", "longyearbyen", "alfama", "sharpe",
+    "narrator", "prompt", "admin", "demo", "logue", "ficus", "parmesan", "burgundy",
     "svalbard", "bosphorus", "lisbon", "venice", "vienna", "istanbul", "kyoto",
     "meridian", "apex", "ebbinghaus", "stockholm", "brussels",
     "london", "dublin", "scandinavian", "scandinavia", "europe", "european",
@@ -266,6 +286,8 @@ def load_ecdict(csv_path: Path):
             if not word:
                 continue
             wl = word.lower()
+            if wl in entries and entries[wl]["word"][0].islower() and word[0].isupper():
+                continue
             collins = int(row["collins"]) if (row.get("collins") or "").isdigit() else 0
             oxford = int(row["oxford"]) if (row.get("oxford") or "").isdigit() else 0
             bnc = int(row["bnc"]) if (row.get("bnc") or "").isdigit() else 0
@@ -420,26 +442,36 @@ def parse_md_curated_vocab(md_text: str) -> dict[str, dict]:
             "tier": "core",
         }
 
-    # 2. Inline vocab lists: - **word** (*pos*) /ipa/：中文；...
-    for m in re.finditer(
-        r"^-\s+\*\*([A-Za-z][A-Za-z '-]+)\*\*\s*(?:\(([^)]*)\))?\s*(?:/([^/]+)/)?\s*[：:]\s*([^\n]+)",
+    # 2. Inline vocab lists strictly inside Reading A/B 随文词汇 sections
+    inline_sections = re.findall(
+        r"^####\s+Reading\s+[AB]\s+随文词汇[^\n]*\n(.*?)(?=\n#{2,4}\s|\Z)",
         md_text,
-        re.M,
-    ):
-        w = m.group(1).strip()
-        pos = (m.group(2) or "").strip("* ")
-        ipa = (m.group(3) or "").strip()
-        gloss = m.group(4).strip()
-        zh_part = re.split(r"[;；。]", gloss)[0].strip()
-        key = w.lower()
-        if key not in items:
-            items[key] = {
-                "en": w,
-                "pos": pos,
-                "ipa": ipa,
-                "zh": zh_part,
-                "tier": "inline",
-            }
+        re.M | re.S,
+    )
+    for sec in inline_sections:
+        for m in re.finditer(
+            r"^-\s+\*\*([A-Za-z][A-Za-z '-]+)\*\*\s*(?:\(([^)]*)\))?\s*(?:`?/([^/`]+)/`?)?\s*[：:]\s*([^\n]+)",
+            sec,
+            re.M,
+        ):
+            w = m.group(1).strip()
+            pos = (m.group(2) or "").strip("* ")
+            ipa = (m.group(3) or "").strip()
+            gloss = m.group(4).strip()
+            zh_part = re.split(r"[;；。]", gloss)[0].strip()
+            key = w.lower()
+            if key in {"narrator", "prompt"} or key in PROPER_NOUN_DENYLIST:
+                continue
+            if not re.search(r"[\u4e00-\u9fff]", zh_part):
+                continue
+            if key not in items:
+                items[key] = {
+                    "en": w,
+                    "pos": pos,
+                    "ipa": ipa,
+                    "zh": zh_part,
+                    "tier": "inline",
+                }
     return items
 
 
@@ -512,6 +544,7 @@ def collect_bilingual_pairs(manifest: dict, md_text: str) -> list[tuple[str, str
     # Extract prose English sentences outside Part 2 / Cloze to ensure all MD words are scanned
     prose_scan = re.sub(r"## Part 2.*?(?=## Part 3)", "", md_text, flags=re.S)
     prose_scan = re.sub(r"### A\. Listening Cloze.*?(?=### B\.)", "", prose_scan, flags=re.S)
+    prose_scan = re.sub(r"\[[a-z][a-z0-9 ,/'-]{2,60}\]", " ", prose_scan)
     for line in prose_scan.splitlines():
         if re.search(r"[A-Za-z]{4,}", line) and not line.strip().startswith("#"):
             pairs.append((line, ""))
@@ -633,18 +666,59 @@ def build_chapter_vocab(
     ecdict: dict,
     lemma_map: dict,
     forms_map: dict,
+    global_etym: dict[str, dict],
+    global_root_cues: dict[str, dict],
+    deep_keys: set[str] | None = None,
 ) -> dict:
-    md_path = SITE_DIR / doc["file"]
+    cm = doc.get("chapterMeta") or {}
+    ch_id = str(cm.get("chapterId") or "").strip()
+    cdir = COURSE_DIR_BY_ID.get(course_id)
+    src_ch_dir = (cdir / "chapters" / ch_id) if (cdir and ch_id) else None
+    src_lecture = (src_ch_dir / "lecture.md") if src_ch_dir else None
+
+    if src_lecture and src_lecture.is_file():
+        md_text = src_lecture.read_text(encoding="utf-8")
+    else:
+        md_path = SITE_DIR / doc["file"]
+        md_text = md_path.read_text(encoding="utf-8") if md_path.exists() else ""
+
     manifest_path = SITE_DIR / doc["audioManifest"]
-    md_text = md_path.read_text(encoding="utf-8") if md_path.exists() else ""
     manifest = json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.exists() else {}
 
-    cm = doc.get("chapterMeta") or {}
+    etym_map: dict[str, dict] = {}
+    etym_path = (src_ch_dir / "vocab_etymology.json") if src_ch_dir else None
+    if etym_path and etym_path.is_file():
+        try:
+            raw_etym = json.loads(etym_path.read_text(encoding="utf-8"))
+            if isinstance(raw_etym, list):
+                for item in raw_etym:
+                    w = str(item.get("word") or "").strip()
+                    if w:
+                        etym_map[w.lower()] = item
+        except Exception:
+            pass
+
     stage = int(cm.get("stage") or 1)
     cefr = str(cm.get("cefr") or "")
     bucket = determine_difficulty_bucket(course_id, stage, cefr)
 
     curated = parse_md_curated_vocab(md_text)
+    for k_low, et in etym_map.items():
+        if k_low not in curated:
+            curated[k_low] = {
+                "en": str(et.get("word") or k_low).strip(),
+                "pos": str(et.get("pos") or "").strip(),
+                "ipa": str(et.get("ipa") or "").strip().strip("/"),
+                "zh": str(et.get("meaning_zh") or "").strip(),
+                "tier": "core" if et.get("tier") == "core" else "inline",
+            }
+        else:
+            if not curated[k_low]["ipa"] and et.get("ipa"):
+                curated[k_low]["ipa"] = str(et.get("ipa")).strip().strip("/")
+            if not curated[k_low]["pos"] and et.get("pos"):
+                curated[k_low]["pos"] = str(et.get("pos")).strip()
+            if not curated[k_low]["zh"] and et.get("meaning_zh"):
+                curated[k_low]["zh"] = str(et.get("meaning_zh")).strip()
     pairs = collect_bilingual_pairs(manifest, md_text)
 
     # Track word casing & occurrence across pairs
@@ -671,17 +745,49 @@ def build_chapter_vocab(
     covered_forms = set()
 
     for key, cinfo in curated.items():
-        is_phrase = (" " in key or "-" in key)
-        if is_phrase:
-            forms = [key]
-            # Also pluralize simple two-word noun phrases
-            if " " in key and not key.endswith("s"):
-                forms.append(key + "s")
-            ec_info = ecdict.get(key)
+        if "/" in key:
+            parts = [p.strip() for p in key.split("/") if p.strip()]
+            form_set = set()
+            ec_info = None
+            for p in parts:
+                if " " in p or "-" in p:
+                    form_set.add(p)
+                    if " " in p and not p.endswith("s"):
+                        form_set.add(p + "s")
+                    if ec_info is None:
+                        ec_info = ecdict.get(p)
+                else:
+                    lemma_p = lemma_map.get(p, p)
+                    form_set.update(expand_single_word_forms(p, forms_map, lemma_map))
+                    if ec_info is None:
+                        ec_info = ecdict.get(lemma_p) or ecdict.get(p)
+            forms = sorted(form_set)
+        elif "(" in key and ")" in key:
+            full_clean = re.sub(r"\s+", " ", re.sub(r"[()]", "", key)).strip()
+            base_clean = re.sub(r"\s+", " ", re.sub(r"\([^)]*\)", "", key)).strip()
+            form_set = {full_clean, base_clean}
+            if " " not in base_clean and "-" not in base_clean and base_clean:
+                base_forms = expand_single_word_forms(base_clean, forms_map, lemma_map)
+                form_set.update(base_forms)
+                # Expand inflected verb + particle if full_clean starts with base_clean + space
+                if full_clean.startswith(base_clean + " "):
+                    rest_part = full_clean[len(base_clean) + 1 :]
+                    for bf in base_forms:
+                        form_set.add(f"{bf} {rest_part}")
+            forms = sorted(f for f in form_set if f)
+            ec_info = ecdict.get(full_clean) or ecdict.get(base_clean)
         else:
-            lemma = lemma_map.get(key, key)
-            forms = sorted(expand_single_word_forms(key, forms_map, lemma_map))
-            ec_info = ecdict.get(lemma) or ecdict.get(key)
+            is_phrase = (" " in key or "-" in key)
+            if is_phrase:
+                forms = [key]
+                # Also pluralize simple two-word noun phrases
+                if " " in key and not key.endswith("s"):
+                    forms.append(key + "s")
+                ec_info = ecdict.get(key)
+            else:
+                lemma = lemma_map.get(key, key)
+                forms = sorted(expand_single_word_forms(key, forms_map, lemma_map))
+                ec_info = ecdict.get(lemma) or ecdict.get(key)
 
         covered_forms.update(forms)
         ipa = cinfo["ipa"] or (ec_info["phonetic"] if ec_info else "")
@@ -794,6 +900,53 @@ def build_chapter_vocab(
         }
 
     # 3. Prune zhMatches per entry to stems that actually appear alongside that EN entry in this chapter
+    tracks_m = manifest.get("tracks", {}) or {}
+    vb_bd = tracks_m.get("audio_01b_vocab_breakdown") or {}
+    zh_bd = tracks_m.get("audio_03b_zh_breakdown") or {}
+
+    def _collect_cues(track_obj: dict, tab_name: str) -> tuple[dict[str, dict], dict[str, dict], list[dict]]:
+        w_cues: dict[str, dict] = {}
+        r_cues: dict[str, dict] = {}
+        for wk, wc in (track_obj.get("word_cues") or {}).items():
+            if isinstance(wc, dict) and "start_s" in wc:
+                w_cues[wk.strip().lower()] = {
+                    "s": round(float(wc["start_s"]), 3),
+                    "e": round(float(wc.get("end_s", wc["start_s"] + 15.0)), 3),
+                    "tab": tab_name,
+                    "kind": "word",
+                }
+        for rk, rc in (track_obj.get("root_cues") or {}).items():
+            if isinstance(rc, dict) and "start_s" in rc:
+                r_low = rk.strip().lower()
+                r_cues[r_low] = {
+                    "s": round(float(rc["start_s"]), 3),
+                    "e": round(float(rc.get("end_s", rc["start_s"] + 15.0)), 3),
+                    "tab": tab_name,
+                    "kind": "root",
+                    "root": r_low,
+                }
+        for tn in track_obj.get("turns", []) or []:
+            if "start_s" not in tn:
+                continue
+            s_t = round(float(tn["start_s"]), 3)
+            e_t = round(float(tn.get("end_s", tn["start_s"] + 15.0)), 3)
+            for fw in tn.get("focus_words") or []:
+                fw_low = str(fw).strip().lower()
+                if fw_low and fw_low not in w_cues:
+                    w_cues[fw_low] = {"s": s_t, "e": e_t, "tab": tab_name, "kind": "word"}
+            for fr in tn.get("focus_roots") or []:
+                fr_low = str(fr).strip().lower()
+                if fr_low and fr_low not in r_cues:
+                    r_cues[fr_low] = {"s": s_t, "e": e_t, "tab": tab_name, "kind": "root", "root": fr_low}
+        c_turns = [
+            tn for tn in (track_obj.get("turns") or [])
+            if tn.get("speaker") == "Coach_ZH" and "start_s" in tn and tn.get("text")
+        ]
+        return w_cues, r_cues, c_turns
+
+    vb_word_cues, vb_root_cues, vb_turns = _collect_cues(vb_bd, "vocab_breakdown")
+    zh_word_cues, zh_root_cues, zh_turns = _collect_cues(zh_bd, "zh_breakdown")
+
     final_entries = []
     for entry in entries_by_lemma.values():
         form_set = set(entry["forms"])
@@ -822,7 +975,7 @@ def build_chapter_vocab(
 
         # Sort longest-first for greedy non-overlapping matching in JS
         matched_stems.sort(key=len, reverse=True)
-        final_entries.append({
+        out_item = {
             "id": entry["id"],
             "en": entry["en"],
             "forms": entry["forms"],
@@ -832,7 +985,66 @@ def build_chapter_vocab(
             "ipa": entry["ipa"],
             "zh": entry["zh"],
             "zhMatches": matched_stems[:12],
-        })
+        }
+        en_low = entry["en"].strip().lower()
+        et = global_etym.get(en_low) or etym_map.get(en_low)
+        if not et:
+            for f in entry["forms"]:
+                if f in global_etym or f in etym_map:
+                    et = global_etym.get(f) or etym_map.get(f)
+                    break
+        proot = ""
+        if et:
+            proot = str(et.get("primary_root") or "").strip().lower()
+            et_obj = {
+                "brk": str(et.get("root_breakdown") or "").strip(),
+                "note": str(et.get("etymology_zh") or "").strip(),
+                "cog": sanitize_cognates(entry["en"], et.get("cognates") or [])[:5],
+            }
+            if proot:
+                et_obj["root"] = proot
+            if et.get("root_meaning"):
+                et_obj["rmean"] = str(et["root_meaning"]).strip()
+            out_item["etym"] = et_obj
+        if deep_keys and word_key(entry["en"]) in deep_keys:
+            out_item["hasDeep"] = 1
+            out_item["deepAudio"] = word_audio_rel_path(entry["en"])
+
+        # Priority: 1. local 01B word -> 2. local 01B root -> 3. local 03B word -> 4. global 01B root
+        zc = vb_word_cues.get(en_low)
+        if not zc:
+            for f in entry["forms"]:
+                if f in vb_word_cues:
+                    zc = vb_word_cues[f]
+                    break
+        if not zc and proot and proot not in {"native-en", "proper-noun", "onomatopoeia"}:
+            zc = vb_root_cues.get(proot)
+        if not zc:
+            zc = zh_word_cues.get(en_low)
+            if not zc:
+                for f in entry["forms"]:
+                    if f in zh_word_cues:
+                        zc = zh_word_cues[f]
+                        break
+        if not zc and (vb_turns or zh_turns):
+            pat = re.compile(rf"\b{re.escape(en_low)}\b", re.I)
+            for tn in vb_turns:
+                if pat.search(tn["text"]):
+                    zc = {"s": round(float(tn["start_s"]), 3), "e": round(float(tn.get("end_s", tn["start_s"] + 15.0)), 3), "tab": "vocab_breakdown", "kind": "word"}
+                    break
+            if not zc:
+                for tn in zh_turns:
+                    if pat.search(tn["text"]):
+                        zc = {"s": round(float(tn["start_s"]), 3), "e": round(float(tn.get("end_s", tn["start_s"] + 15.0)), 3), "tab": "zh_breakdown", "kind": "word"}
+                        break
+        if not zc and proot and proot not in {"native-en", "proper-noun", "onomatopoeia"}:
+            g_rc = global_root_cues.get(proot)
+            if g_rc:
+                zc = dict(g_rc)
+        if zc:
+            out_item["zhClip"] = zc
+
+        final_entries.append(out_item)
 
     # Re-assign stable short IDs
     for idx, item in enumerate(final_entries, 1):
@@ -855,10 +1067,70 @@ def main():
     catalog = json.loads(CATALOG_PATH.read_text(encoding="utf-8"))
     VOCAB_OUT_DIR.mkdir(parents=True, exist_ok=True)
 
+    global_etym: dict[str, dict] = {}
+    if GLOBAL_ETYM_CACHE_PATH.is_file():
+        try:
+            raw_ge = json.loads(GLOBAL_ETYM_CACHE_PATH.read_text(encoding="utf-8"))
+            if isinstance(raw_ge, dict):
+                global_etym = {str(k).strip().lower(): v for k, v in raw_ge.items() if isinstance(v, dict)}
+        except Exception:
+            global_etym = {}
+    print(f"Loaded {len(global_etym):,} global etymology entries.")
+
+    deep_keys: set[str] = set()
+    if COMPACT_CARDS_JSON.is_file():
+        try:
+            deep_keys = set(json.loads(COMPACT_CARDS_JSON.read_text(encoding="utf-8")).keys())
+        except Exception:
+            deep_keys = set()
+    if not deep_keys and (SITE_DIR / "data" / "word_cards").is_dir():
+        for sp in (SITE_DIR / "data" / "word_cards").glob("*.json"):
+            try:
+                deep_keys.update(json.loads(sp.read_text(encoding="utf-8")).keys())
+            except Exception:
+                pass
+    print(f"Loaded {len(deep_keys):,} deep word card keys.")
+
+    # Pre-scan all chapters' audio_01b_vocab_breakdown.root_cues for cross-chapter root linkage
+    global_root_cues: dict[str, dict] = {}
+    for subj in catalog.get("subjects", []):
+        if subj.get("id") != "english":
+            continue
+        for course in subj.get("courses", []):
+            for track in course.get("tracks", []):
+                for doc in track.get("docs", []):
+                    if doc.get("isAux") or doc.get("isOverview") or not doc.get("audioManifest"):
+                        continue
+                    mp = SITE_DIR / doc["audioManifest"]
+                    if not mp.is_file():
+                        continue
+                    try:
+                        am = json.loads(mp.read_text(encoding="utf-8"))
+                        vb = (am.get("tracks") or {}).get("audio_01b_vocab_breakdown") or {}
+                        if not vb.get("file"):
+                            continue
+                        base_u = str(doc["audioManifest"]).rsplit("/", 1)[0]
+                        rel_u = f"{base_u}/{str(vb['file']).lstrip('./')}"
+                        for rk, rc in (vb.get("root_cues") or {}).items():
+                            r_low = rk.strip().lower()
+                            if r_low and r_low not in global_root_cues and isinstance(rc, dict) and "start_s" in rc:
+                                global_root_cues[r_low] = {
+                                    "u": rel_u,
+                                    "d": doc["id"],
+                                    "s": round(float(rc["start_s"]), 3),
+                                    "e": round(float(rc.get("end_s", rc["start_s"] + 15.0)), 3),
+                                    "tab": "vocab_breakdown",
+                                    "kind": "root",
+                                    "root": r_low,
+                                }
+                    except Exception:
+                        pass
+
     total_docs = 0
     tier_totals = defaultdict(int)
     zh_synced_entries = 0
     total_entries = 0
+    expected_names: set[str] = set()
 
     for subj in catalog.get("subjects", []):
         if subj.get("id") != "english":
@@ -869,12 +1141,13 @@ def main():
                 for doc in track.get("docs", []):
                     if doc.get("isAux") or doc.get("isOverview") or not doc.get("audioManifest"):
                         continue
-                    vocab_doc = build_chapter_vocab(doc, cid, ecdict, lemma_map, forms_map)
+                    vocab_doc = build_chapter_vocab(doc, cid, ecdict, lemma_map, forms_map, global_etym, global_root_cues, deep_keys)
                     out_file = VOCAB_OUT_DIR / f"{doc['id']}.json"
                     out_file.write_text(
                         json.dumps(vocab_doc, ensure_ascii=False, separators=(",", ":")),
                         encoding="utf-8",
                     )
+                    expected_names.add(out_file.name)
                     total_docs += 1
                     for e in vocab_doc["entries"]:
                         tier_totals[e["tier"]] += 1
@@ -882,7 +1155,17 @@ def main():
                         if e["zhMatches"]:
                             zh_synced_entries += 1
 
-    print(f"Generated {total_docs} vocab JSON files in {VOCAB_OUT_DIR}")
+    removed_stale = 0
+    for fp in VOCAB_OUT_DIR.glob("*.json"):
+        if fp.name not in expected_names:
+            fp.unlink()
+            removed_stale += 1
+    for gz in VOCAB_OUT_DIR.glob("*.json.gz"):
+        if gz.name[:-3] not in expected_names:
+            gz.unlink()
+            removed_stale += 1
+
+    print(f"Generated {total_docs} vocab JSON files in {VOCAB_OUT_DIR} (pruned {removed_stale} stale files)")
     print(f"Total entries: {total_entries} (tiers={dict(tier_totals)}), with zhMatches: {zh_synced_entries} ({zh_synced_entries/max(1,total_entries)*100:.1f}%)")
 
 

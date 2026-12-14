@@ -5,11 +5,17 @@ import {
   toggleDocDone,
   markDocDone,
   getCourseCompletion,
-} from './modules/reading-progress.js?v=7706b2d6';
-import { createLightboxController } from './modules/lightbox-panzoom.js?v=7706b2d6';
-import { enhanceAsciiMindMaps } from './modules/mindmap-enhancer.js?v=7706b2d6';
+} from './modules/reading-progress.js?v=d6a0ee0b';
+import { createLightboxController } from './modules/lightbox-panzoom.js?v=d6a0ee0b';
+import { enhanceAsciiMindMaps } from './modules/mindmap-enhancer.js?v=d6a0ee0b';
+import {
+  extractExercisesFromProse,
+  createInlineExerciseDeck,
+  injectProseExerciseEntry,
+  exIcon,
+} from './modules/exercise-mode.js?v=d6a0ee0b';
 
-const ASSET_VER = '7706b2d6';
+const ASSET_VER = 'd6a0ee0b';
 let audioStudioPromise = null;
 let audioStudioMod = null;
 let meridianExtrasMod = null;
@@ -202,6 +208,7 @@ function renderInlineTitle(raw) {
 function headingTocHtml(h) {
   const clone = h.cloneNode(true);
   clone.querySelectorAll('a').forEach(a => a.replaceWith(...a.childNodes));
+  clone.querySelectorAll('.ex-start-pill').forEach(el => el.remove());
   return clone.innerHTML;
 }
 
@@ -212,17 +219,23 @@ const joinBase = (base, rel) => {
   return base.replace(/\/$/, '') + '/' + rel.replace(/^\.\//, '');
 };
 
-const paths = {
-  search: 'M21 21l-4.3-4.3 M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16Z',
-  arrow: 'M5 12h14 M13 6l6 6-6 6',
-  left: 'M15 5l-7 7 7 7',
-  right: 'M9 5l7 7-7 7',
-  moon: 'M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z',
-  sun: 'M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z M12 2v2 M12 20v2 M2 12h2 M20 12h2 M5 5l1.5 1.5 M17.5 17.5 19 19 M5 19l1.5-1.5 M17.5 6.5 19 5',
-  copy: 'M8 8h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2Z M16 8V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h2',
-  check: 'M20 6 9 17l-5-5',
+const iconBodies = {
+  search: "<g fill=\"currentColor\"> <path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M11.5 2.75C6.66751 2.75 2.75 6.66751 2.75 11.5C2.75 16.3325 6.66751 20.25 11.5 20.25C16.3325 20.25 20.25 16.3325 20.25 11.5C20.25 6.66751 16.3325 2.75 11.5 2.75ZM1.25 11.5C1.25 5.83908 5.83908 1.25 11.5 1.25C17.1609 1.25 21.75 5.83908 21.75 11.5C21.75 14.0605 20.8111 16.4017 19.2589 18.1982L22.5303 21.4697C22.8232 21.7626 22.8232 22.2374 22.5303 22.5303C22.2374 22.8232 21.7626 22.8232 21.4697 22.5303L18.1982 19.2589C16.4017 20.8111 14.0605 21.75 11.5 21.75C5.83908 21.75 1.25 17.1609 1.25 11.5Z\"/> </g>",
+  arrow: "<g fill=\"currentColor\"> <path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M13.4697 5.46967C13.7626 5.17678 14.2374 5.17678 14.5303 5.46967L20.5303 11.4697C20.8232 11.7626 20.8232 12.2374 20.5303 12.5303L14.5303 18.5303C14.2374 18.8232 13.7626 18.8232 13.4697 18.5303C13.1768 18.2374 13.1768 17.7626 13.4697 17.4697L18.1893 12.75H4C3.58579 12.75 3.25 12.4142 3.25 12C3.25 11.5858 3.58579 11.25 4 11.25H18.1893L13.4697 6.53033C13.1768 6.23744 13.1768 5.76256 13.4697 5.46967Z\"/> </g>",
+  left: "<g stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"> <polyline points=\"15.3333 20.3333 7 12 15.3333 3.6667\"/> </g>",
+  right: "<g stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"> <polyline points=\"8.6666 3.6667 17 12 8.6666 20.3333\"/> </g>",
+  moon: "<g fill=\"currentColor\"> <path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M11.0174 2.80157C6.37072 3.29221 2.75 7.22328 2.75 12C2.75 17.1086 6.89137 21.25 12 21.25C16.7767 21.25 20.7078 17.6293 21.1984 12.9826C19.8717 14.6669 17.8126 15.75 15.5 15.75C11.4959 15.75 8.25 12.5041 8.25 8.5C8.25 6.18738 9.33315 4.1283 11.0174 2.80157ZM1.25 12C1.25 6.06294 6.06294 1.25 12 1.25C12.7166 1.25 13.0754 1.82126 13.1368 2.27627C13.196 2.71398 13.0342 3.27065 12.531 3.57467C10.8627 4.5828 9.75 6.41182 9.75 8.5C9.75 11.6756 12.3244 14.25 15.5 14.25C17.5882 14.25 19.4172 13.1373 20.4253 11.469C20.7293 10.9658 21.286 10.804 21.7237 10.8632C22.1787 10.9246 22.75 11.2834 22.75 12C22.75 17.9371 17.9371 22.75 12 22.75C6.06294 22.75 1.25 17.9371 1.25 12Z\"/> </g>",
+  sun: "<g fill=\"currentColor\"> <path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M12 1.25C12.4142 1.25 12.75 1.58579 12.75 2V3C12.75 3.41421 12.4142 3.75 12 3.75C11.5858 3.75 11.25 3.41421 11.25 3V2C11.25 1.58579 11.5858 1.25 12 1.25ZM4.39861 4.39861C4.6915 4.10572 5.16638 4.10572 5.45927 4.39861L5.85211 4.79145C6.145 5.08434 6.145 5.55921 5.85211 5.85211C5.55921 6.145 5.08434 6.145 4.79145 5.85211L4.39861 5.45927C4.10572 5.16638 4.10572 4.6915 4.39861 4.39861ZM19.6011 4.39887C19.894 4.69176 19.894 5.16664 19.6011 5.45953L19.2083 5.85237C18.9154 6.14526 18.4405 6.14526 18.1476 5.85237C17.8547 5.55947 17.8547 5.0846 18.1476 4.79171L18.5405 4.39887C18.8334 4.10598 19.3082 4.10598 19.6011 4.39887ZM12 6.75C9.1005 6.75 6.75 9.1005 6.75 12C6.75 14.8995 9.1005 17.25 12 17.25C14.8995 17.25 17.25 14.8995 17.25 12C17.25 9.1005 14.8995 6.75 12 6.75ZM5.25 12C5.25 8.27208 8.27208 5.25 12 5.25C15.7279 5.25 18.75 8.27208 18.75 12C18.75 15.7279 15.7279 18.75 12 18.75C8.27208 18.75 5.25 15.7279 5.25 12ZM1.25 12C1.25 11.5858 1.58579 11.25 2 11.25H3C3.41421 11.25 3.75 11.5858 3.75 12C3.75 12.4142 3.41421 12.75 3 12.75H2C1.58579 12.75 1.25 12.4142 1.25 12ZM20.25 12C20.25 11.5858 20.5858 11.25 21 11.25H22C22.4142 11.25 22.75 11.5858 22.75 12C22.75 12.4142 22.4142 12.75 22 12.75H21C20.5858 12.75 20.25 12.4142 20.25 12ZM18.1476 18.1476C18.4405 17.8547 18.9154 17.8547 19.2083 18.1476L19.6011 18.5405C19.894 18.8334 19.894 19.3082 19.6011 19.6011C19.3082 19.894 18.8334 19.894 18.5405 19.6011L18.1476 19.2083C17.8547 18.9154 17.8547 18.4405 18.1476 18.1476ZM5.85211 18.1479C6.145 18.4408 6.145 18.9157 5.85211 19.2086L5.45927 19.6014C5.16638 19.8943 4.6915 19.8943 4.39861 19.6014C4.10572 19.3085 4.10572 18.8336 4.39861 18.5407L4.79145 18.1479C5.08434 17.855 5.55921 17.855 5.85211 18.1479ZM12 20.25C12.4142 20.25 12.75 20.5858 12.75 21V22C12.75 22.4142 12.4142 22.75 12 22.75C11.5858 22.75 11.25 22.4142 11.25 22V21C11.25 20.5858 11.5858 20.25 12 20.25Z\"/> </g>",
+  copy: "<g fill=\"currentColor\"> <path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M15 1.25H10.9436C9.10583 1.24998 7.65019 1.24997 6.51098 1.40314C5.33856 1.56076 4.38961 1.89288 3.64124 2.64124C2.89288 3.38961 2.56076 4.33856 2.40314 5.51098C2.24997 6.65019 2.24998 8.10582 2.25 9.94357V16C2.25 17.8722 3.62205 19.424 5.41551 19.7047C5.55348 20.4687 5.81753 21.1208 6.34835 21.6517C6.95027 22.2536 7.70814 22.5125 8.60825 22.6335C9.47522 22.75 10.5775 22.75 11.9451 22.75H15.0549C16.4225 22.75 17.5248 22.75 18.3918 22.6335C19.2919 22.5125 20.0497 22.2536 20.6517 21.6517C21.2536 21.0497 21.5125 20.2919 21.6335 19.3918C21.75 18.5248 21.75 17.4225 21.75 16.0549V10.9451C21.75 9.57754 21.75 8.47522 21.6335 7.60825C21.5125 6.70814 21.2536 5.95027 20.6517 5.34835C20.1208 4.81753 19.4687 4.55348 18.7047 4.41551C18.424 2.62205 16.8722 1.25 15 1.25ZM17.1293 4.27117C16.8265 3.38623 15.9876 2.75 15 2.75H11C9.09318 2.75 7.73851 2.75159 6.71085 2.88976C5.70476 3.02502 5.12511 3.27869 4.7019 3.7019C4.27869 4.12511 4.02502 4.70476 3.88976 5.71085C3.75159 6.73851 3.75 8.09318 3.75 10V16C3.75 16.9876 4.38624 17.8265 5.27117 18.1293C5.24998 17.5194 5.24999 16.8297 5.25 16.0549V10.9451C5.24998 9.57754 5.24996 8.47522 5.36652 7.60825C5.48754 6.70814 5.74643 5.95027 6.34835 5.34835C6.95027 4.74643 7.70814 4.48754 8.60825 4.36652C9.47522 4.24996 10.5775 4.24998 11.9451 4.25H15.0549C15.8297 4.24999 16.5194 4.24998 17.1293 4.27117ZM7.40901 6.40901C7.68577 6.13225 8.07435 5.9518 8.80812 5.85315C9.56347 5.75159 10.5646 5.75 12 5.75H15C16.4354 5.75 17.4365 5.75159 18.1919 5.85315C18.9257 5.9518 19.3142 6.13225 19.591 6.40901C19.8678 6.68577 20.0482 7.07435 20.1469 7.80812C20.2484 8.56347 20.25 9.56458 20.25 11V16C20.25 17.4354 20.2484 18.4365 20.1469 19.1919C20.0482 19.9257 19.8678 20.3142 19.591 20.591C19.3142 20.8678 18.9257 21.0482 18.1919 21.1469C17.4365 21.2484 16.4354 21.25 15 21.25H12C10.5646 21.25 9.56347 21.2484 8.80812 21.1469C8.07435 21.0482 7.68577 20.8678 7.40901 20.591C7.13225 20.3142 6.9518 19.9257 6.85315 19.1919C6.75159 18.4365 6.75 17.4354 6.75 16V11C6.75 9.56458 6.75159 8.56347 6.85315 7.80812C6.9518 7.07435 7.13225 6.68577 7.40901 6.40901Z\"/> </g>",
+  check: "<g fill=\"currentColor\"> <path d=\"M21.5303 5.46967C21.8232 5.76256 21.8232 6.23744 21.5303 6.53033L9.53033 18.5303C9.23744 18.8232 8.76256 18.8232 8.46967 18.5303L2.46967 12.5303C2.17678 12.2374 2.17678 11.7626 2.46967 11.4697C2.76256 11.1768 3.23744 11.1768 3.53033 11.4697L9 16.9393L20.4697 5.46967C20.7626 5.17678 21.2374 5.17678 21.5303 5.46967Z\"/> </g>",
+  play: "<g fill=\"currentColor\"> <path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M7.23832 3.04445C5.65196 2.1818 3.75 3.31957 3.75 5.03299L3.75 18.9672C3.75 20.6806 5.65196 21.8184 7.23832 20.9557L20.0503 13.9886C21.6499 13.1188 21.6499 10.8814 20.0503 10.0116L7.23832 3.04445ZM2.25 5.03299C2.25 2.12798 5.41674 0.346438 7.95491 1.72669L20.7669 8.6938C23.411 10.1317 23.411 13.8685 20.7669 15.3064L7.95491 22.2735C5.41674 23.6537 2.25 21.8722 2.25 18.9672L2.25 5.03299Z\"/> </g>",
+  pause: "<g fill=\"currentColor\"> <path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M5.948 1.25H6.052C6.95048 1.24997 7.6997 1.24995 8.29448 1.32991C8.92228 1.41432 9.48908 1.59999 9.94455 2.05546C10.4 2.51093 10.5857 3.07773 10.6701 3.70552C10.7501 4.30031 10.75 5.04953 10.75 5.94801V18.052C10.75 18.9505 10.7501 19.6997 10.6701 20.2945C10.5857 20.9223 10.4 21.4891 9.94455 21.9445C9.48908 22.4 8.92228 22.5857 8.29448 22.6701C7.6997 22.7501 6.95048 22.75 6.052 22.75H5.94801C5.04953 22.75 4.30031 22.7501 3.70552 22.6701C3.07773 22.5857 2.51093 22.4 2.05546 21.9445C1.59999 21.4891 1.41432 20.9223 1.32991 20.2945C1.24995 19.6997 1.24997 18.9505 1.25 18.052V5.948C1.24997 5.04952 1.24995 4.3003 1.32991 3.70552C1.41432 3.07773 1.59999 2.51093 2.05546 2.05546C2.51093 1.59999 3.07773 1.41432 3.70552 1.32991C4.3003 1.24995 5.04952 1.24997 5.948 1.25ZM3.90539 2.81654C3.44393 2.87858 3.24644 2.9858 3.11612 3.11612C2.9858 3.24644 2.87858 3.44393 2.81654 3.90539C2.7516 4.38843 2.75 5.03599 2.75 6V18C2.75 18.964 2.7516 19.6116 2.81654 20.0946C2.87858 20.5561 2.9858 20.7536 3.11612 20.8839C3.24644 21.0142 3.44393 21.1214 3.90539 21.1835C4.38843 21.2484 5.03599 21.25 6 21.25C6.96401 21.25 7.61157 21.2484 8.09461 21.1835C8.55607 21.1214 8.75357 21.0142 8.88389 20.8839C9.0142 20.7536 9.12143 20.5561 9.18347 20.0946C9.24841 19.6116 9.25 18.964 9.25 18V6C9.25 5.03599 9.24841 4.38843 9.18347 3.90539C9.12143 3.44393 9.0142 3.24644 8.88389 3.11612C8.75357 2.9858 8.55607 2.87858 8.09461 2.81654C7.61157 2.7516 6.96401 2.75 6 2.75C5.03599 2.75 4.38843 2.7516 3.90539 2.81654ZM17.948 1.25H18.052C18.9505 1.24997 19.6997 1.24995 20.2945 1.32991C20.9223 1.41432 21.4891 1.59999 21.9445 2.05546C22.4 2.51093 22.5857 3.07773 22.6701 3.70552C22.7501 4.30031 22.75 5.04953 22.75 5.94801V18.052C22.75 18.9505 22.7501 19.6997 22.6701 20.2945C22.5857 20.9223 22.4 21.4891 21.9445 21.9445C21.4891 22.4 20.9223 22.5857 20.2945 22.6701C19.6997 22.7501 18.9505 22.75 18.052 22.75H17.948C17.0495 22.75 16.3003 22.7501 15.7055 22.6701C15.0777 22.5857 14.5109 22.4 14.0555 21.9445C13.6 21.4891 13.4143 20.9223 13.3299 20.2945C13.2499 19.6997 13.25 18.9505 13.25 18.052V5.94801C13.25 5.04953 13.2499 4.3003 13.3299 3.70552C13.4143 3.07773 13.6 2.51093 14.0555 2.05546C14.5109 1.59999 15.0777 1.41432 15.7055 1.32991C16.3003 1.24995 17.0495 1.24997 17.948 1.25ZM15.9054 2.81654C15.4439 2.87858 15.2464 2.9858 15.1161 3.11612C14.9858 3.24644 14.8786 3.44393 14.8165 3.90539C14.7516 4.38843 14.75 5.03599 14.75 6V18C14.75 18.964 14.7516 19.6116 14.8165 20.0946C14.8786 20.5561 14.9858 20.7536 15.1161 20.8839C15.2464 21.0142 15.4439 21.1214 15.9054 21.1835C16.3884 21.2484 17.036 21.25 18 21.25C18.964 21.25 19.6116 21.2484 20.0946 21.1835C20.5561 21.1214 20.7536 21.0142 20.8839 20.8839C21.0142 20.7536 21.1214 20.5561 21.1835 20.0946C21.2484 19.6116 21.25 18.964 21.25 18V6C21.25 5.03599 21.2484 4.38843 21.1835 3.90539C21.1214 3.44393 21.0142 3.24644 20.8839 3.11612C20.7536 2.9858 20.5561 2.87858 20.0946 2.81654C19.6116 2.7516 18.964 2.75 18 2.75C17.036 2.75 16.3884 2.7516 15.9054 2.81654Z\"/> </g>",
+  layout: "<g fill=\"currentColor\"> <path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M6.2679 3.25C5.45506 3.24999 4.79944 3.24999 4.26853 3.29336C3.7219 3.33803 3.24175 3.43239 2.79754 3.65873C2.09193 4.01825 1.51825 4.59193 1.15873 5.29754C0.932386 5.74175 0.838026 6.2219 0.793364 6.76853C0.749987 7.29944 0.749993 7.95505 0.75 8.76788V15.2321C0.749993 16.0449 0.749987 16.7006 0.793364 17.2315C0.838026 17.7781 0.932386 18.2582 1.15873 18.7025C1.51825 19.4081 2.09193 19.9818 2.79754 20.3413C3.24175 20.5676 3.7219 20.662 4.26853 20.7066C4.79944 20.75 5.45505 20.75 6.26788 20.75H17.7321C18.545 20.75 19.2006 20.75 19.7315 20.7066C20.2781 20.662 20.7582 20.5676 21.2025 20.3413C21.9081 19.9818 22.4817 19.4081 22.8413 18.7025C23.0676 18.2582 23.162 17.7781 23.2066 17.2315C23.25 16.7005 23.25 16.0449 23.25 15.232V8.76798C23.25 7.9551 23.25 7.29946 23.2066 6.76853C23.162 6.2219 23.0676 5.74175 22.8413 5.29754C22.4817 4.59193 21.9081 4.01825 21.2025 3.65873C20.7582 3.43239 20.2781 3.33803 19.7315 3.29336C19.2006 3.24999 18.5449 3.24999 17.7321 3.25H6.2679ZM7.25 4.75H6.3C5.44755 4.75 4.85331 4.75058 4.39068 4.78838C3.93681 4.82547 3.67604 4.8946 3.47852 4.99524C3.05516 5.21095 2.71095 5.55516 2.49524 5.97852C2.3946 6.17604 2.32547 6.43681 2.28838 6.89068C2.25058 7.35331 2.25 7.94755 2.25 8.8V15.2C2.25 16.0525 2.25058 16.6467 2.28838 17.1093C2.32547 17.5632 2.3946 17.824 2.49524 18.0215C2.71095 18.4448 3.05516 18.7891 3.47852 19.0048C3.67604 19.1054 3.93681 19.1745 4.39068 19.2116C4.85331 19.2494 5.44755 19.25 6.3 19.25H7.25L7.25 4.75ZM8.75 19.25L8.75 4.75H17.7C18.5525 4.75 19.1467 4.75058 19.6093 4.78838C20.0632 4.82547 20.324 4.8946 20.5215 4.99524C20.9448 5.21095 21.289 5.55516 21.5048 5.97852C21.6054 6.17604 21.6745 6.43681 21.7116 6.89068C21.7494 7.35331 21.75 7.94755 21.75 8.8V15.2C21.75 16.0525 21.7494 16.6467 21.7116 17.1093C21.6745 17.5632 21.6054 17.824 21.5048 18.0215C21.289 18.4448 20.9448 18.7891 20.5215 19.0048C20.324 19.1054 20.0632 19.1745 19.6093 19.2116C19.1467 19.2494 18.5525 19.25 17.7 19.25H8.75Z\"/> </g>",
+  book: "<g fill=\"currentColor\"> <path d=\"M7.25 7C7.25 6.58579 7.58579 6.25 8 6.25H16C16.4142 6.25 16.75 6.58579 16.75 7C16.75 7.41422 16.4142 7.75 16 7.75H8C7.58579 7.75 7.25 7.41422 7.25 7Z\"/> <path d=\"M8 9.75C7.58579 9.75 7.25 10.0858 7.25 10.5C7.25 10.9142 7.58579 11.25 8 11.25H13C13.4142 11.25 13.75 10.9142 13.75 10.5C13.75 10.0858 13.4142 9.75 13 9.75H8Z\"/> <path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M9.94513 1.25C8.57754 1.24998 7.47521 1.24996 6.60825 1.36652C5.70814 1.48754 4.95027 1.74643 4.34835 2.34835C3.74643 2.95027 3.48754 3.70814 3.36652 4.60825C3.24996 5.47521 3.24998 6.57753 3.25 7.94512V16.0549C3.24998 17.4225 3.24996 18.5248 3.36652 19.3918C3.48754 20.2919 3.74643 21.0497 4.34835 21.6517C4.95027 22.2536 5.70814 22.5125 6.60825 22.6335C7.47522 22.75 8.57754 22.75 9.94513 22.75H14.0549C15.4225 22.75 16.5248 22.75 17.3918 22.6335C18.2919 22.5125 19.0497 22.2536 19.6517 21.6517C20.2536 21.0497 20.5125 20.2919 20.6335 19.3918C20.75 18.5248 20.75 17.4225 20.75 16.0549V7.94513C20.75 6.57754 20.75 5.47522 20.6335 4.60825C20.5125 3.70814 20.2536 2.95027 19.6517 2.34835C19.0497 1.74643 18.2919 1.48754 17.3918 1.36652C16.5248 1.24996 15.4225 1.24998 14.0549 1.25H9.94513ZM5.40901 3.40901C5.68577 3.13225 6.07435 2.9518 6.80812 2.85315C7.56347 2.75159 8.56459 2.75 10 2.75H14C15.4354 2.75 16.4365 2.75159 17.1919 2.85315C17.9257 2.9518 18.3142 3.13225 18.591 3.40901C18.8678 3.68577 19.0482 4.07435 19.1469 4.80812C19.2484 5.56347 19.25 6.56459 19.25 8V15.25L7.78198 15.25C6.96402 15.2497 6.40587 15.2495 5.92721 15.3778C5.49923 15.4925 5.10224 15.6798 4.75 15.9259V8C4.75 6.56459 4.75159 5.56347 4.85315 4.80812C4.9518 4.07435 5.13225 3.68577 5.40901 3.40901ZM4.77676 18.2491C4.79196 18.6029 4.81579 18.914 4.85315 19.1919C4.9518 19.9257 5.13225 20.3142 5.40901 20.591C5.68577 20.8678 6.07435 21.0482 6.80812 21.1469C7.56347 21.2484 8.56459 21.25 10 21.25H14C15.4354 21.25 16.4365 21.2484 17.1919 21.1469C17.9257 21.0482 18.3142 20.8678 18.591 20.591C18.8678 20.3142 19.0482 19.9257 19.1469 19.1919C19.2297 18.5756 19.246 17.7958 19.2492 16.75H7.89778C6.91952 16.75 6.57752 16.7564 6.31544 16.8267C5.59612 17.0194 5.02268 17.5541 4.77676 18.2491Z\"/> </g>",
+  x: "<g fill=\"currentColor\"> <path d=\"M18.4697 19.5303C18.7626 19.8232 19.2374 19.8232 19.5303 19.5303C19.8232 19.2374 19.8232 18.7626 19.5303 18.4697L13.0607 12L19.5303 5.53033C19.8232 5.23744 19.8232 4.76256 19.5303 4.46967C19.2374 4.17678 18.7626 4.17678 18.4697 4.46967L12 10.9393L5.53033 4.46967C5.23744 4.17678 4.76256 4.17678 4.46967 4.46967C4.17678 4.76256 4.17678 5.23744 4.46967 5.53033L10.9393 12L4.46967 18.4697C4.17678 18.7626 4.17678 19.2374 4.46967 19.5303C4.76256 19.8232 5.23744 19.8232 5.53033 19.5303L12 13.0607L18.4697 19.5303Z\"/> </g>",
+  upRight: "<g fill=\"currentColor\"> <path d=\"M19 4.25C19.4142 4.25 19.75 4.58579 19.75 5V13C19.75 13.4142 19.4142 13.75 19 13.75C18.5858 13.75 18.25 13.4142 18.25 13V6.81066L5.53033 19.5303C5.23744 19.8232 4.76256 19.8232 4.46967 19.5303C4.17678 19.2374 4.17678 18.7626 4.46967 18.4697L17.1893 5.75H11C10.5858 5.75 10.25 5.41421 10.25 5C10.25 4.58579 10.5858 4.25 11 4.25H19Z\"/> </g>",
 };
-const icon = name => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[name] || paths.arrow}"/></svg>`;
+const icon = name => `<span class="reicon-wrap" aria-hidden="true"><svg class="reicon" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">${iconBodies[name] || iconBodies.arrow}</svg></span>`;
 
 let catalog = null;
 let courseMap = new Map();
@@ -376,11 +389,17 @@ function getFirstNumberedDoc(track) {
   return track?.docs?.find(d => !d.isAux) || track?.docs?.[0] || null;
 }
 
-function buildSplitHash(leftId, rightId) {
-  if (leftId && rightId) return `#split/${leftId}/${rightId}`;
-  if (leftId) return `#split/${leftId}`;
-  if (rightId) return `#split/_/${rightId}`;
-  return '#split/';
+function buildSplitHash(leftId, rightId, views = null) {
+  let base;
+  if (leftId && rightId) base = `#split/${leftId}/${rightId}`;
+  else if (leftId) base = `#split/${leftId}`;
+  else if (rightId) base = `#split/_/${rightId}`;
+  else base = '#split/';
+  const qp = new URLSearchParams();
+  if (views?.left === 'slides') qp.set('left', 'slides');
+  if (views?.right === 'slides') qp.set('right', 'slides');
+  const qs = qp.toString();
+  return qs ? `${base}?${qs}` : base;
 }
 
 const mdCache = new Map();
@@ -658,17 +677,35 @@ if ($('#mobile-top-btn')) {
 }
 if (mobileTocSheet) mobileTocSheet.onclick = e => { if (e.target === mobileTocSheet) closeMobileToc(); };
 
-// Reading history
+// Reading history (backed by TailMemory + localStorage)
 const HISTORY_KEY = 'junfeng-lectures-history';
 const HISTORY_META_KEY = 'jf-lectures-history-meta-v1';
 function getHistory() {
-  try { return JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]'); } catch { return []; }
+  const tmIds = window.TailMemory?.getRecentIds?.(12) || [];
+  let local = [];
+  try { local = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]'); } catch { local = []; }
+  return [...new Set([...tmIds, ...(Array.isArray(local) ? local : [])])].slice(0, 12);
 }
 function getHistoryMeta() {
-  try { return JSON.parse(localStorage.getItem(HISTORY_META_KEY) || '{}') || {}; } catch { return {}; }
+  let meta = {};
+  try { meta = JSON.parse(localStorage.getItem(HISTORY_META_KEY) || '{}') || {}; } catch { meta = {}; }
+  const tmItems = window.TailMemory?.getRecentItems?.(16) || [];
+  for (const it of tmItems) {
+    if (it?.id && !meta[it.id] && it.title) {
+      meta[it.id] = {
+        id: it.id,
+        title: it.title,
+        courseName: it.sub || '',
+        subjShort: '',
+      };
+    }
+  }
+  return meta;
 }
 function recordHistory(docId, entry = null) {
-  const list = getHistory().filter(id => id !== docId);
+  let local = [];
+  try { local = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]'); } catch { local = []; }
+  const list = (Array.isArray(local) ? local : []).filter(id => id !== docId);
   list.unshift(docId);
   try { localStorage.setItem(HISTORY_KEY, JSON.stringify(list.slice(0, 6))); } catch {}
   const resolved = entry || docMap.get(docId);
@@ -685,11 +722,20 @@ function recordHistory(docId, entry = null) {
       if (meta[id]) pruned[id] = meta[id];
     }
     try { localStorage.setItem(HISTORY_META_KEY, JSON.stringify(pruned)); } catch {}
+    window.TailMemory?.touch?.(docId, {
+      title: plainTitle(resolved.doc?.title || docId),
+      sub: resolved.course?.name || '',
+      href: `/lectures/#read/${docId}`,
+    });
   }
 }
 
 // Pan & Zoom Lightbox controller
 const lightboxCtrl = createLightboxController($);
+
+// Active inline Exercise Deck reference (single-doc reader)
+let activeReaderDeck = null;
+let exitReaderSlidesFn = null;
 
 // Search Palette (Cmd/Ctrl + K) with 120ms open / 100ms close
 const cmdModal = $('#cmd-modal');
@@ -733,6 +779,12 @@ const splitState = {
   renderedIds: { left: undefined, right: undefined },
   renderedEdition: null,
   paneVersions: { left: 0, right: 0 },
+  paneViews: { left: 'prose', right: 'prose' },
+  paneDecks: { left: null, right: null },
+  paneExtracted: { left: null, right: null },
+  paneHeadings: { left: [], right: [] },
+  paneApplyView: { left: null, right: null },
+  paneInitialOpts: { left: null, right: null },
   cleanups: [],
 };
 
@@ -940,7 +992,7 @@ function updateCmdResults(raw) {
   cmdList.innerHTML = hits.length
     ? hits.map((it, i) => {
         const splitBtn = (curReadId && it.docId && it.docId !== curReadId)
-          ? `<button type="button" class="cmd-split-pill" data-split-doc="${esc(it.docId)}" title="与当前讲义左右分屏">◫ 分屏</button>`
+          ? `<button type="button" class="cmd-split-pill" data-split-doc="${esc(it.docId)}" title="与当前讲义左右分屏">${icon('layout')}分屏</button>`
           : '';
         if (splitBtn && it.href) {
           return `<div class="cmd-item ${i === 0 ? 'selected' : ''}" role="option" data-idx="${i}">
@@ -1040,15 +1092,72 @@ function closeAllSplitTocs() {
   document.querySelectorAll('.split-toc-btn').forEach(btn => { btn.setAttribute('aria-expanded', 'false'); });
 }
 
+function getActiveExerciseDeck() {
+  if (activeReaderDeck) return activeReaderDeck;
+  if (splitState.active) {
+    return splitState.paneDecks[splitState.activePane]
+      || splitState.paneDecks.right
+      || splitState.paneDecks.left
+      || null;
+  }
+  return null;
+}
+
 document.addEventListener('keydown', e => {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
     e.preventDefault();
     if (cmdModal.hidden) openCmd(); else closeCmd();
-  } else if (e.key === 'Escape') {
-    if (!cmdModal.hidden) { e.stopImmediatePropagation(); closeCmd(); }
-    else if (mobileTocSheet && !mobileTocSheet.hidden) { e.stopImmediatePropagation(); closeMobileToc(); }
-    else if (document.querySelector('.split-pane-toc-pop:not([hidden])')) { e.stopImmediatePropagation(); closeAllSplitTocs(); }
-    else if (sidebar.classList.contains('is-open')) { e.stopImmediatePropagation(); closeDrawer(); }
+    return;
+  }
+  if (e.key === 'Escape') {
+    if (!cmdModal.hidden) { e.stopImmediatePropagation(); closeCmd(); return; }
+    if (mobileTocSheet && !mobileTocSheet.hidden) { e.stopImmediatePropagation(); closeMobileToc(); return; }
+    if (document.querySelector('.split-pane-toc-pop:not([hidden])')) { e.stopImmediatePropagation(); closeAllSplitTocs(); return; }
+    if (sidebar.classList.contains('is-open')) { e.stopImmediatePropagation(); closeDrawer(); return; }
+    if (activeReaderDeck && !lightboxCtrl?.isOpen?.()) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      exitReaderSlidesFn?.();
+      return;
+    }
+  }
+
+  const deck = getActiveExerciseDeck();
+  if (!deck) return;
+  if (lightboxCtrl?.isOpen?.()) return;
+  if (!cmdModal.hidden) return;
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const activeEl = document.activeElement;
+  if (activeEl && (activeEl.matches('input, textarea, select') || activeEl.isContentEditable)) return;
+
+  if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === 'l' || e.key === 'j') {
+    if (e.target?.closest?.('.split-divider')) return;
+    e.preventDefault();
+    deck.stepNext();
+  } else if (e.key === 'ArrowLeft' || e.key === 'PageUp' || e.key === 'h' || e.key === 'k') {
+    if (e.target?.closest?.('.split-divider')) return;
+    e.preventDefault();
+    deck.stepPrev();
+  } else if (e.key === ' ' && deck.getState()?.deckLayout === 'slides') {
+    if (activeEl && activeEl.matches('button, a, summary, [role="button"]')) return;
+    e.preventDefault();
+    deck.stepNext();
+  } else if (e.key === 's' || e.key === 'S') {
+    e.preventDefault();
+    deck.toggleDeckLayout();
+  } else if (e.key === 'm' || e.key === 'M') {
+    e.preventDefault();
+    deck.toggleMastery();
+  } else if (e.key === 'Home') {
+    e.preventDefault();
+    deck.jumpToQuestion(0, 'question');
+  } else if (e.key === 'End') {
+    e.preventDefault();
+    const st = deck.getState();
+    if (st?.total > 0) {
+      const last = st.total - 1;
+      deck.jumpToQuestion(last, st.deckLayout === 'slides' ? 'answer' : 'question');
+    }
   }
 });
 
@@ -1147,7 +1256,7 @@ function courseCardHtml(course, showSubject = false) {
       <p class="course-card-description">${esc(englishMeta.subtitleZh)}</p>
       <div class="course-card-footer">
         <span>${englishMeta.totalStages} 阶段 · ${englishMeta.totalLessons} 课时</span>
-        <span class="course-card-cta">进入课程 <span class="card-arrow" aria-hidden="true">→</span></span>
+        <span class="course-card-cta">进入课程 <span class="card-arrow" aria-hidden="true">${icon('arrow')}</span></span>
       </div>
     </a>`;
   }
@@ -1168,12 +1277,20 @@ function courseCardHtml(course, showSubject = false) {
     <div class="course-tracks">${trackBadges}</div>
     <div class="course-card-footer">
       <span>${esc(course.stage)}${compHtml}</span>
-      <span class="course-card-cta">open <span class="card-arrow" aria-hidden="true">→</span></span>
+      <span class="course-card-cta">open <span class="card-arrow" aria-hidden="true">${icon('arrow')}</span></span>
     </div>
   </a>`;
 }
 
 function teardownSplitMode() {
+  splitState.paneDecks.left?.destroy?.();
+  splitState.paneDecks.right?.destroy?.();
+  splitState.paneDecks = { left: null, right: null };
+  splitState.paneExtracted = { left: null, right: null };
+  splitState.paneHeadings = { left: [], right: [] };
+  splitState.paneApplyView = { left: null, right: null };
+  splitState.paneInitialOpts = { left: null, right: null };
+  splitState.paneViews = { left: 'prose', right: 'prose' };
   splitState.cleanups.forEach(fn => { try { fn(); } catch {} });
   splitState.cleanups = [];
   document.body.classList.remove('is-split-mode');
@@ -1190,6 +1307,9 @@ function teardownSplitMode() {
 }
 
 function resetReaderOverlay() {
+  activeReaderDeck?.destroy?.();
+  activeReaderDeck = null;
+  exitReaderSlidesFn = null;
   teardownSplitMode();
   audioStudioMod?.detachAudioStage();
   meridianExtrasMod?.stopClipAudio?.();
@@ -1227,8 +1347,7 @@ function renderOverview(subjectId = 'all') {
   }).filter(Boolean).slice(0, 3);
   const recentHtml = (!subj && recentDocs.length)
     ? `<section class="recent-strip" aria-label="继续阅读">
-        <div class="recent-strip-head"><strong>// recent</strong><span>local history</span></div>
-        <div class="recent-items">${recentDocs.map(e => `
+                <div class="recent-items">${recentDocs.map(e => `
           <a class="recent-item" href="#read/${e.id}">
             <small>${esc(e.subjShort)} · ${esc(e.courseName)}</small>
             <span>${renderInlineTitle(e.title)}</span>
@@ -1239,14 +1358,6 @@ function renderOverview(subjectId = 'all') {
   $('#main').innerHTML = `
     <section class="atlas-hero">
       <h1>${subj ? esc(subj.label) : '课程讲义'}</h1>
-      <p class="library-description">${subj ? esc(subj.description) : '原生网页课程讲义库。支持 KaTeX 数学排版、代码高亮与可缩放图谱。'}</p>
-      ${isEnglish ? '' : `<div class="terminal-window" aria-label="Catalog status">
-        <div class="terminal-bar">
-          <span class="terminal-title">lectures — catalog</span>
-          <span>zhujunfeng.top</span>
-        </div>
-        <div class="terminal-body" id="hero-terminal"></div>
-      </div>`}
       ${isEnglish ? `<div class="status-strip" aria-label="English catalog status">
         <span class="term-prompt" aria-hidden="true">$</span>
         <span>${englishMetas.length} 季</span>
@@ -1258,8 +1369,8 @@ function renderOverview(subjectId = 'all') {
         <span>CEFR B1 → C2</span>
       </div>
       <div class="eng-hero-actions" style="margin-top:12px;">
-        <a class="eng-action-btn primary" href="#english/universe">🕸️ 25 人关系与十年图谱</a>
-        <a class="eng-action-btn" href="#english/lexicon">📚 12 大主题全站词库</a>
+        <a class="eng-action-btn primary" href="#english/universe">25 人关系与十年图谱</a>
+        <a class="eng-action-btn" href="#english/lexicon">${icon('book')}12 大主题全站词库</a>
       </div>` : ''}
     </section>
     ${recentHtml}
@@ -1270,7 +1381,7 @@ function renderOverview(subjectId = 'all') {
       </div>
       <label class="search">
         ${icon('search')}
-        <input id="lecture-search" type="search" placeholder="${isEnglish ? '搜索课程或章节…' : 'filter courses or chapters…'}" value="${esc(searchQuery)}" aria-label="筛选课程或章节">
+        <input id="lecture-search" type="search" placeholder="筛选课程或章节…" value="${esc(searchQuery)}" aria-label="筛选课程或章节">
       </label>
     </div>
     <div id="catalog-body"></div>
@@ -1445,7 +1556,7 @@ async function renderCourse(courseId, activeTrackId) {
       const firstMain = getFirstNumberedDoc(mainTrack);
       const firstPractice = (firstMain && practiceTrack.docs.find(d => d.num === firstMain.num)) || getFirstNumberedDoc(practiceTrack);
       if (firstMain && firstPractice) {
-        splitCtaHtml = `<a class="track-split-cta" href="${buildSplitHash(firstMain.id, firstPractice.id)}" title="左右同屏对照阅读正课与${esc(currentPracticeKind)}">◫ 正课+${esc(currentPracticeKind)}同屏</a>`;
+        splitCtaHtml = `<a class="track-split-cta" href="${buildSplitHash(firstMain.id, firstPractice.id)}" title="左右同屏对照阅读正课与${esc(currentPracticeKind)}">${icon('layout')}正课+${esc(currentPracticeKind)}同屏</a>`;
       }
     }
     trackBarHtml = `<div class="track-bar-row">${tabsInner}${splitCtaHtml}</div>`;
@@ -1477,8 +1588,8 @@ async function renderCourse(courseId, activeTrackId) {
               <span class="chapter-time">${d.minutes} min</span>
             </a>
             <div class="chapter-row-actions">
-              <a class="chapter-action-pill" href="#read/${pDoc.id}" title="跳转到对应${esc(partnerRole)}：${esc(plainTitle(pDoc.title))}">${esc(partnerRole)} ↗</a>
-              <a class="chapter-action-pill is-split" href="${buildSplitHash(mainDoc.id, practiceDoc.id)}" title="正课与${esc(currentPracticeKind)}同屏对照">◫ 同屏</a>
+              <a class="chapter-action-pill" href="#read/${pDoc.id}" title="跳转到对应${esc(partnerRole)}：${esc(plainTitle(pDoc.title))}">${esc(partnerRole)}</a>
+              <a class="chapter-action-pill is-split" href="${buildSplitHash(mainDoc.id, practiceDoc.id)}" title="正课与${esc(currentPracticeKind)}同屏对照">${icon('layout')}同屏</a>
             </div>
           </div>`;
         }
@@ -1746,7 +1857,7 @@ function enhanceProse(proseEl, { idPrefix = 'sec-', checkInlineKatexAlways = fal
   return headings;
 }
 
-async function renderReader(docId, version) {
+async function renderReader(docId, version, routeOpts = {}) {
   resetReaderOverlay();
 
   const entry = docMap.get(docId);
@@ -1828,8 +1939,8 @@ async function renderReader(docId, version) {
           <span class="companion-title">${renderInlineTitle(companion.doc.title)}</span>
         </div>
         <div class="companion-strip-actions">
-          <a class="companion-btn is-primary" href="#read/${companion.doc.id}">⇄ 跳转${esc(companion.partnerRole)}</a>
-          <a class="companion-btn" href="${companionSplitHref}">◫ 同屏对照</a>
+          <a class="companion-btn is-primary" href="#read/${companion.doc.id}">跳转${esc(companion.partnerRole)}</a>
+          <a class="companion-btn" href="${companionSplitHref}">${icon('layout')}同屏对照</a>
         </div>
       </div>`
     : '';
@@ -1837,8 +1948,8 @@ async function renderReader(docId, version) {
     ? `<div class="companion-footer-bar">
         <span class="companion-footer-label">${esc(companionBadgeLabel)}：${renderInlineTitle(companion.doc.title)}</span>
         <div class="companion-strip-actions">
-          <a class="companion-btn is-primary" href="#read/${companion.doc.id}">⇄ 跳转${esc(companion.partnerRole)}</a>
-          <a class="companion-btn" href="${companionSplitHref}">◫ 同屏对照</a>
+          <a class="companion-btn is-primary" href="#read/${companion.doc.id}">跳转${esc(companion.partnerRole)}</a>
+          <a class="companion-btn" href="${companionSplitHref}">${icon('layout')}同屏对照</a>
         </div>
       </div>`
     : '';
@@ -1860,24 +1971,26 @@ async function renderReader(docId, version) {
         <span>${doc.isAux ? esc(doc.num) : `#${esc(doc.num)}`}</span>
         <span>${doc.minutes} min read</span>
         <div class="reader-controls">
-          ${pdfUrl && !isEnglishChapter ? `<a class="reader-btn eng-pdf-btn" href="${esc(pdfUrl)}" target="_blank" rel="noopener">PDF ↗</a><a class="reader-btn eng-pdf-btn" href="${esc(pdfUrl)}" download>↓ PDF</a>` : ''}
-          <button type="button" class="reader-btn ${docDone ? 'active' : ''}" id="btn-done" aria-pressed="${docDone}" title="标记本章阅读完成">${docDone ? '✓ 已读' : '○ 标记已读'}</button>
+          ${pdfUrl && !isEnglishChapter ? `<a class="reader-btn eng-pdf-btn" href="${esc(pdfUrl)}" target="_blank" rel="noopener">PDF</a><a class="reader-btn eng-pdf-btn" href="${esc(pdfUrl)}" download>↓ PDF</a>` : ''}
+          <button type="button" class="reader-btn ${docDone ? 'active' : ''}" id="btn-done" aria-pressed="${docDone}" title="标记本章阅读完成">${docDone ? `${icon('check')}已读` : '标记已读'}</button>
           <button type="button" class="reader-btn" id="btn-font" title="循环切换字号">A+</button>
           <button type="button" class="reader-btn" id="btn-serif" title="切换衬线字体">衬线</button>
           <button type="button" class="reader-btn" id="btn-width" title="切换宽窄版面">宽栏</button>
-          <button type="button" class="reader-btn" id="btn-split" title="双讲义分屏对照">◫ 分屏</button>
-          <a class="reader-btn" href="${esc(mdUrl)}" target="_blank" rel="noopener">raw.md ↗</a>
+          <button type="button" class="reader-btn" id="btn-split" title="双讲义分屏对照">${icon('layout')}分屏</button>
+          <a class="reader-btn" href="${esc(mdUrl)}" target="_blank" rel="noopener">raw.md</a>
         </div>
       </div>
       ${companionStripHtml}
       ${bannerHtml}
       ${isEnglishChapter ? '<div id="audio-studio-root"></div><div id="eng-mod-bar-mount"></div>' : ''}
+      <div id="ex-reader-bar-mount"></div>
+      <div class="reader-exercise-mount" id="reader-exercise-mount" hidden></div>
       <div class="prose" id="prose">${renderedHtml}</div>
       ${isEnglishChapter ? '<div id="eng-mod-nav-mount"></div>' : ''}
       ${companionFooterHtml}
       <nav class="chapter-nav" aria-label="章节切换">
-        ${prevDoc ? `<a href="#read/${prevDoc.id}"><small>← prev</small><strong>${renderInlineTitle(prevDoc.title)}</strong></a>` : '<span></span>'}
-        ${nextDoc ? `<a class="next" href="#read/${nextDoc.id}"><small>next →</small><strong>${renderInlineTitle(nextDoc.title)}</strong></a>` : '<span></span>'}
+        ${prevDoc ? `<a href="#read/${prevDoc.id}"><small>prev</small><strong>${renderInlineTitle(prevDoc.title)}</strong></a>` : '<span></span>'}
+        ${nextDoc ? `<a class="next" href="#read/${nextDoc.id}"><small>next</small><strong>${renderInlineTitle(nextDoc.title)}</strong></a>` : '<span></span>'}
       </nav>
     </article>
   `;
@@ -1891,9 +2004,12 @@ async function renderReader(docId, version) {
     if (!doneBtn) return;
     doneBtn.classList.toggle('active', next);
     doneBtn.setAttribute('aria-pressed', String(next));
-    doneBtn.textContent = next ? '✓ 已读' : '○ 标记已读';
+    doneBtn.innerHTML = next ? `${icon('check')}已读` : '标记已读';
   };
-  doneBtn?.addEventListener('click', () => syncDoneBtn(toggleDocDone(docId)));
+  doneBtn?.addEventListener('click', () => syncDoneBtn(toggleDocDone(docId, {
+    title: plainTitle(doc.title),
+    sub: `${course.name} · ${track.name}`,
+  })));
 
   let englishSyncProseFromAudio = null;
   if (isEnglishChapter && studioMod) {
@@ -2050,6 +2166,203 @@ async function renderReader(docId, version) {
     }
   }
 
+  // Native In-Place Exercise Mode (Slides + Q/A Split + Lecture-Split launch)
+  const extractedExercises = extractExercisesFromProse($('#prose'));
+  let readerSlidesActive = false;
+
+  const syncReaderQueryState = (deckState = null) => {
+    const h = location.hash || '';
+    if (!h.startsWith('#read/')) return;
+    const [basePath, qs = ''] = h.slice(1).split('?');
+    const params = new URLSearchParams(qs);
+    if (deckState) {
+      params.set('view', 'slides');
+      params.set('deck', deckState.deckLayout);
+      params.set('q', String(deckState.qIndex + 1));
+      if (deckState.filter !== 'all') params.set('filter', deckState.filter);
+      else params.delete('filter');
+    } else {
+      params.delete('view');
+      params.delete('mode');
+      params.delete('layout');
+      params.delete('deck');
+      params.delete('q');
+      params.delete('filter');
+    }
+    const nextQs = params.toString();
+    const nextHash = `#${basePath}${nextQs ? '?' + nextQs : ''}`;
+    if (location.hash !== nextHash) {
+      history.replaceState(null, '', location.pathname + location.search + nextHash);
+    }
+  };
+
+  let enterReaderSlides = null;
+  let exitReaderSlides = null;
+
+  if (extractedExercises.items.length > 0) {
+    loadCssOnce(`./exercise-mode.css?v=${ASSET_VER}`);
+    const proseEl = $('#prose');
+    const readerEl = document.querySelector('article.reader');
+    const barMount = $('#ex-reader-bar-mount');
+    const exMount = $('#reader-exercise-mount');
+    const controlsEl = document.querySelector('.reader-controls');
+    const splitBtnEl = $('#btn-split');
+    const { all: exAll, example: exEx, guided: exGd, homework: exHw } = extractedExercises.counts;
+    const breakdown = [exEx ? `例题 ${exEx}` : '', exGd ? `引导 ${exGd}` : '', exHw ? `课后 ${exHw}` : ''].filter(Boolean).join(' · ');
+    const mainRefDocId = (companion && companion.currentIsPractice) ? companion.doc.id : docId;
+
+    const openSplitWithLecture = (opts = {}) => {
+      const targetQ = Number.isFinite(opts.qIndex) ? opts.qIndex + 1 : 1;
+      const qp = new URLSearchParams();
+      qp.set('right', 'slides');
+      if (targetQ > 1) qp.set('rq', String(targetQ));
+      if (opts.filter && opts.filter !== 'all') qp.set('rf', opts.filter);
+      location.hash = `#split/${mainRefDocId}/${docId}?${qp.toString()}`;
+    };
+
+    const syncModeChrome = () => {
+      const btnEx = $('#btn-exercise');
+      if (btnEx) {
+        btnEx.classList.toggle('active', readerSlidesActive);
+        btnEx.setAttribute('aria-pressed', String(readerSlidesActive));
+      }
+      if (barMount) {
+        barMount.querySelector('[data-reader-view="prose"]')?.classList.toggle('active', !readerSlidesActive);
+        barMount.querySelector('[data-reader-view="slides"]')?.classList.toggle('active', readerSlidesActive);
+      }
+      if (readerEl && !readerSlidesActive) {
+        readerEl.classList.remove('is-qa-wide');
+      }
+    };
+
+    if (barMount) {
+      barMount.innerHTML = `
+        <div class="ex-reader-bar" role="region" aria-label="阅读与刷题视图切换">
+          <div class="ex-reader-tabs" role="tablist">
+            <button type="button" role="tab" class="ex-reader-tab active" data-reader-view="prose">${exIcon('book')}<span>讲义正文</span></button>
+            <button type="button" role="tab" class="ex-reader-tab" data-reader-view="slides">${exIcon('slides')}<span>习题 Slides (${exAll})</span></button>
+            <button type="button" class="ex-reader-tab" data-reader-view="split-lecture" title="左栏讲义正文、右栏习题 Slides 同屏对照">${exIcon('splitLecture')}<span>讲义 + Slides 分屏</span></button>
+          </div>
+          <span class="ex-reader-meta-note">${esc(breakdown)}</span>
+        </div>
+      `;
+      barMount.querySelector('[data-reader-view="prose"]')?.addEventListener('click', () => exitReaderSlides?.());
+      barMount.querySelector('[data-reader-view="slides"]')?.addEventListener('click', () => enterReaderSlides?.());
+      barMount.querySelector('[data-reader-view="split-lecture"]')?.addEventListener('click', () => {
+        openSplitWithLecture(activeReaderDeck ? activeReaderDeck.getState() : {});
+      });
+    }
+
+    if (controlsEl) {
+      const exBtn = document.createElement('button');
+      exBtn.type = 'button';
+      exBtn.className = 'reader-btn is-exercise';
+      exBtn.id = 'btn-exercise';
+      exBtn.title = `切换习题 Slides（${breakdown}）`;
+      exBtn.innerHTML = `${exIcon('slides')}<span>Slides (${exAll})</span>`;
+      exBtn.addEventListener('click', () => {
+        if (readerSlidesActive) exitReaderSlides?.();
+        else enterReaderSlides?.();
+      });
+      if (splitBtnEl && splitBtnEl.parentNode === controlsEl) {
+        controlsEl.insertBefore(exBtn, splitBtnEl);
+      } else {
+        controlsEl.appendChild(exBtn);
+      }
+    }
+
+    exitReaderSlides = ({ scrollToEl = null } = {}) => {
+      if (!readerSlidesActive) return;
+      readerSlidesActive = false;
+      activeReaderDeck?.destroy?.();
+      activeReaderDeck = null;
+      exitReaderSlidesFn = null;
+      if (exMount) exMount.hidden = true;
+      if (proseEl) proseEl.hidden = false;
+      syncModeChrome();
+      syncReaderQueryState(null);
+      rebuildTocForHeadings(allHeadings);
+      if (scrollToEl && scrollToEl.isConnected) {
+        proseEl?.querySelectorAll('.ex-ref-highlight').forEach(el => el.classList.remove('ex-ref-highlight'));
+        scrollToEl.classList.add('ex-ref-highlight');
+        const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+        scrollToEl.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+      } else {
+        updateScrollState();
+      }
+    };
+
+    enterReaderSlides = (opts = {}) => {
+      if (!exMount || !proseEl) return;
+      if (activeReaderDeck) {
+        activeReaderDeck.destroy();
+        activeReaderDeck = null;
+      }
+      readerSlidesActive = true;
+      proseEl.hidden = true;
+      exMount.hidden = false;
+      exitReaderSlidesFn = () => exitReaderSlides();
+
+      activeReaderDeck = createInlineExerciseDeck(exMount, {
+        docId,
+        extracted: extractedExercises,
+        initialFilter: opts.filter || 'all',
+        initialDeckLayout: opts.deckLayout,
+        initialQIndex: Number.isFinite(opts.qIndex) ? opts.qIndex : 0,
+        initialSide: opts.side || 'question',
+        compact: false,
+        esc,
+        lightboxCtrl,
+        onTocSync: (tocMarkup, bindFn) => {
+          if (tocIO) { tocIO.disconnect(); tocIO = null; }
+          if (!tocMarkup) {
+            setOutline('');
+            if (mobileReaderBar) mobileReaderBar.hidden = true;
+            return;
+          }
+          setOutline(tocMarkup);
+          if (mobileTocList) mobileTocList.innerHTML = tocMarkup;
+          if (mobileReaderBar) mobileReaderBar.hidden = false;
+          bindFn($('#toc'));
+          bindFn(mobileTocList);
+          mobileTocList?.querySelectorAll('a').forEach(a => {
+            a.addEventListener('click', closeMobileToc);
+          });
+        },
+        onProgress: pct => {
+          const prog = $('#read-progress');
+          if (prog) prog.style.transform = `scaleX(${(pct / 100).toFixed(4)})`;
+        },
+        onStateChange: st => {
+          if (readerEl) readerEl.classList.toggle('is-qa-wide', st.deckLayout === 'qa-split');
+          syncReaderQueryState(st);
+        },
+        onLocateInProse: item => {
+          exitReaderSlides({ scrollToEl: item?.sourceEl || null });
+        },
+        onOpenSplitLecture: st => openSplitWithLecture(st),
+      });
+      syncModeChrome();
+      const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      (barMount || exMount).scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+    };
+
+    injectProseExerciseEntry(proseEl, extractedExercises, {
+      inSplitPane: false,
+      onOpenSlides: opts => enterReaderSlides(opts),
+      onOpenQaSplit: opts => enterReaderSlides({ ...opts, deckLayout: 'qa-split' }),
+      onOpenSplitWithLecture: opts => openSplitWithLecture(opts),
+    });
+
+    if (routeOpts.view === 'slides' || routeOpts.mode === 'exercise') {
+      enterReaderSlides({
+        filter: routeOpts.filter || 'all',
+        deckLayout: routeOpts.deck || (routeOpts.layout === 'split' ? 'qa-split' : undefined),
+        qIndex: routeOpts.qIndex,
+      });
+    }
+  }
+
   // Compact 5-Tab Modular Split for Academic English Chapters (with Full-Chapter toggle)
   if (isEnglishChapter) {
     const proseEl = $('#prose');
@@ -2070,7 +2383,13 @@ async function renderReader(docId, version) {
       }
     }
 
-    if (h2Blocks.length >= 4 && barMount) {
+    const hasLegacyParts = h2Blocks.some(b => /part\s*[1-8]/i.test(b.title));
+    if (!hasLegacyParts) {
+      proseEl.classList.add('is-afterclass-notes');
+      if (barMount) barMount.innerHTML = '';
+      if (navMount) navMount.innerHTML = '';
+      rebuildTocForHeadings(allHeadings);
+    } else if (h2Blocks.length >= 4 && barMount) {
       const classifyMod = title => {
         const t = title.toLowerCase();
         if (/part\s*3|shadowing|影子跟读/.test(t)) return 1;
@@ -2196,7 +2515,7 @@ async function renderReader(docId, version) {
       rebuildTocForHeadings(allHeadings);
     }
   } else {
-    rebuildTocForHeadings(allHeadings);
+    if (!readerSlidesActive) rebuildTocForHeadings(allHeadings);
   }
 
   let lastScrollY = window.scrollY;
@@ -2204,6 +2523,7 @@ async function renderReader(docId, version) {
   let restoreDismissed = false;
   const updateScrollState = () => {
     scrollRaf = 0;
+    if (readerSlidesActive) return;
     const docEl = document.documentElement;
     const maxScroll = Math.max(1, docEl.scrollHeight - window.innerHeight);
     const curY = window.scrollY;
@@ -2211,8 +2531,14 @@ async function renderReader(docId, version) {
     const prog = $('#read-progress');
     if (prog) prog.style.transform = `scaleX(${(pct / 100).toFixed(4)})`;
 
-    saveScrollProgress(docId, curY, pct);
-    if (!doc.isAux && pct >= 85 && markDocDone(docId)) {
+    saveScrollProgress(docId, curY, pct, {
+      title: plainTitle(doc.title),
+      sub: `${course.name} · ${track.name}`,
+    });
+    if (!doc.isAux && pct >= 85 && markDocDone(docId, {
+      title: plainTitle(doc.title),
+      sub: `${course.name} · ${track.name}`,
+    })) {
       syncDoneBtn(true);
     }
 
@@ -2234,32 +2560,25 @@ async function renderReader(docId, version) {
   };
   window.addEventListener('scroll', onScroll, { passive: true });
   updateScrollState();
+  const tmCleanup = window.TailMemory?.bindReader?.({
+    id: docId,
+    title: plainTitle(doc.title),
+    sub: `${course.name} · ${track.name}`,
+    href: `/lectures/#read/${docId}`,
+    proseEl: $('#prose'),
+    toolsEl: document.querySelector('.reader-controls'),
+    manageDoneBtn: false,
+    manageResumePill: true,
+    autoDonePct: 0,
+  });
   scrollCleanup = () => {
     window.removeEventListener('scroll', onScroll);
     if (scrollRaf) { cancelAnimationFrame(scrollRaf); scrollRaf = 0; }
     if (tocIO) { tocIO.disconnect(); tocIO = null; }
+    if (tmCleanup) tmCleanup();
   };
   startReadingTimer(doc.minutes || 10);
   replayMainFade();
-
-  const savedPos = getSavedScrollProgress(docId);
-  if (savedPos && savedPos.pct >= 4 && savedPos.pct <= 95 && savedPos.y > 180) {
-    requestAnimationFrame(() => {
-      if (version !== renderVersion || restoreDismissed) return;
-      const bar = document.createElement('div');
-      bar.className = 'resume-scroll-pill';
-      bar.innerHTML = `<span>上次读到 ${Math.round(savedPos.pct)}%</span><button type="button" class="resume-go">继续阅读 ↵</button><button type="button" class="resume-x" aria-label="忽略">×</button>`;
-      $('#main')?.appendChild(bar);
-      const dismiss = () => { restoreDismissed = true; bar.remove(); };
-      bar.querySelector('.resume-go').onclick = () => {
-        const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-        window.scrollTo({ top: savedPos.y, behavior: reduced ? 'auto' : 'smooth' });
-        dismiss();
-      };
-      bar.querySelector('.resume-x').onclick = dismiss;
-      setTimeout(() => { if (bar.isConnected) bar.remove(); }, 9000);
-    });
-  }
 
   if (nextDoc && nextDoc.file) {
     const idlePrefetch = typeof requestIdleCallback === 'function'
@@ -2321,17 +2640,21 @@ function navigatePaneChapter(side, newDocId) {
       else nextLeft = newComp.doc.id;
     }
   }
-  location.hash = buildSplitHash(nextLeft, nextRight);
+  location.hash = buildSplitHash(nextLeft, nextRight, splitState.paneViews);
 }
 
 function updateSplitToolbar() {
   const leftEntry = splitState.leftId ? docMap.get(splitState.leftId) : null;
   const rightEntry = splitState.rightId ? docMap.get(splitState.rightId) : null;
   const paired = areCompanionEntries(leftEntry, rightEntry);
+  const isLectureSlidesSplit = (splitState.paneViews.left === 'slides') !== (splitState.paneViews.right === 'slides');
 
   const badge = $('#split-mode-badge');
   if (badge) {
-    if (paired) {
+    if (isLectureSlidesSplit) {
+      badge.textContent = splitState.paneViews.right === 'slides' ? '讲义 ⇄ Slides' : 'Slides ⇄ 讲义';
+      badge.classList.add('is-paired');
+    } else if (paired) {
       const lr = getPaneRoleLabel('left', splitState.leftId);
       const rr = getPaneRoleLabel('right', splitState.rightId);
       badge.textContent = `${lr} ⇄ ${rr}`;
@@ -2379,6 +2702,34 @@ function updateSplitToolbar() {
   ['left', 'right'].forEach(side => {
     $(`#split-pane-${side}`)?.classList.toggle('is-focused', splitState.activePane === side);
   });
+}
+
+function mountSplitViewSeg(side) {
+  const headEl = $(`#split-head-${side}`);
+  const headActions = headEl?.querySelector('.split-pane-actions');
+  const paneExercises = splitState.paneExtracted[side];
+  const applyPaneView = splitState.paneApplyView[side];
+  if (!headActions || !paneExercises?.items?.length || !applyPaneView) return;
+  headActions.querySelectorAll('.split-view-seg').forEach(el => el.remove());
+
+  const { all: pAll, example: pEx, guided: pGd, homework: pHw } = paneExercises.counts;
+  const pBreakdown = [pEx ? `例题 ${pEx}` : '', pGd ? `引导 ${pGd}` : '', pHw ? `课后 ${pHw}` : ''].filter(Boolean).join(' · ');
+  const curView = splitState.paneViews[side] === 'slides' ? 'slides' : 'prose';
+
+  const seg = document.createElement('div');
+  seg.className = 'split-view-seg';
+  seg.setAttribute('role', 'tablist');
+  seg.setAttribute('aria-label', '栏内阅读与 Slides 切换');
+  seg.innerHTML = `
+    <button type="button" role="tab" class="split-view-btn ${curView === 'prose' ? 'active' : ''}" data-pane-view="prose" aria-selected="${curView === 'prose'}" title="讲义正文">正文</button>
+    <button type="button" role="tab" class="split-view-btn ${curView === 'slides' ? 'active' : ''}" data-pane-view="slides" aria-selected="${curView === 'slides'}" title="习题 Slides（${esc(pBreakdown)}）">Slides (${pAll})</button>
+  `;
+  seg.querySelectorAll('.split-view-btn').forEach(btn => {
+    btn.addEventListener('click', () => applyPaneView(btn.dataset.paneView, btn.dataset.paneView === 'slides' ? { deckLayout: 'slides' } : {}));
+  });
+  const tocBtn = headActions.querySelector('.split-toc-btn');
+  if (tocBtn) headActions.insertBefore(seg, tocBtn);
+  else headActions.prepend(seg);
 }
 
 function renderSplitPaneHeader(side, docId) {
@@ -2450,6 +2801,10 @@ function renderSplitPaneHeader(side, docId) {
     if (oppId) location.hash = `#read/${oppId}`;
     else location.hash = '#';
   });
+
+  if (splitState.renderedIds[side] === docId) {
+    mountSplitViewSeg(side);
+  }
 }
 
 function renderSplitEmptyPicker(side) {
@@ -2495,7 +2850,7 @@ function renderSplitEmptyPicker(side) {
   const recentDocs = getHistory().filter(id => id !== oppId).map(id => docMap.get(id)).filter(Boolean).slice(0, 6);
   const recentHtml = recentDocs.length
     ? `<section class="split-pick-section">
-        <div class="split-pick-head"><strong>// 最近阅读</strong><span>local history</span></div>
+        
         <div class="split-pick-list">${recentDocs.map(e => `
           <button type="button" class="split-pick-row" data-pick-doc="${esc(e.doc.id)}">
             <span class="split-pick-num">${esc(e.subj.short)}</span>
@@ -2567,6 +2922,14 @@ async function renderSplitPane(side, docId) {
     return;
   }
 
+  const headEl = $(`#split-head-${side}`);
+  headEl?.querySelectorAll('.split-view-seg').forEach(el => el.remove());
+  splitState.paneDecks[side]?.destroy?.();
+  splitState.paneDecks[side] = null;
+  splitState.paneExtracted[side] = null;
+  splitState.paneHeadings[side] = [];
+  splitState.paneApplyView[side] = null;
+
   const entry = docMap.get(docId);
   if (!entry) {
     renderSplitEmptyPicker(side);
@@ -2622,14 +2985,15 @@ async function renderSplitPane(side, docId) {
         <span>${doc.isAux ? esc(doc.num) : `#${esc(doc.num)}`}</span>
         <span>${doc.minutes} min read</span>
         <div class="split-doc-links">
-          ${pdfUrl ? `<a class="reader-btn" href="${esc(pdfUrl)}" target="_blank" rel="noopener">PDF ↗</a>` : ''}
-          <a class="reader-btn" href="${esc(mdUrl)}" target="_blank" rel="noopener">raw.md ↗</a>
+          ${pdfUrl ? `<a class="reader-btn" href="${esc(pdfUrl)}" target="_blank" rel="noopener">PDF</a>` : ''}
+          <a class="reader-btn" href="${esc(mdUrl)}" target="_blank" rel="noopener">raw.md</a>
         </div>
       </div>
+      <div class="split-deck-mount" id="split-deck-${side}" hidden></div>
       <div class="prose" id="split-prose-${side}">${renderedHtml}</div>
       <nav class="chapter-nav" aria-label="章节切换">
-        ${prevDoc ? `<button type="button" class="split-nav-card" data-nav-doc="${esc(prevDoc.id)}"><small>← prev</small><strong>${renderInlineTitle(prevDoc.title)}</strong></button>` : '<span></span>'}
-        ${nextDoc ? `<button type="button" class="split-nav-card next" data-nav-doc="${esc(nextDoc.id)}"><small>next →</small><strong>${renderInlineTitle(nextDoc.title)}</strong></button>` : '<span></span>'}
+        ${prevDoc ? `<button type="button" class="split-nav-card" data-nav-doc="${esc(prevDoc.id)}"><small>prev</small><strong>${renderInlineTitle(prevDoc.title)}</strong></button>` : '<span></span>'}
+        ${nextDoc ? `<button type="button" class="split-nav-card next" data-nav-doc="${esc(nextDoc.id)}"><small>next</small><strong>${renderInlineTitle(nextDoc.title)}</strong></button>` : '<span></span>'}
       </nav>
     </article>
   `;
@@ -2641,11 +3005,14 @@ async function renderSplitPane(side, docId) {
   });
 
   const proseEl = $(`#split-prose-${side}`);
+  const deckMountEl = $(`#split-deck-${side}`);
   const headings = enhanceProse(proseEl, { idPrefix: `split-${side}-sec-`, checkInlineKatexAlways: true });
+  splitState.paneHeadings[side] = headings;
 
-  if (tocPop) {
+  const renderProseToc = () => {
+    if (!tocPop) return;
     if (headings.length) {
-      tocPop.innerHTML = `<div class="split-toc-head">// 本讲目录</div>` + headings.map(h =>
+      tocPop.innerHTML = `<div class="split-toc-head">本讲目录</div>` + headings.map(h =>
         `<a href="#${h.id}" class="${h.tagName === 'H3' ? 'toc-h3' : ''}" data-sec-id="${h.id}">${headingTocHtml(h)}</a>`
       ).join('');
       tocPop.querySelectorAll('a').forEach(a => {
@@ -2662,10 +3029,145 @@ async function renderSplitPane(side, docId) {
     } else {
       tocPop.innerHTML = `<div class="split-toc-empty">本讲无子标题</div>`;
     }
+  };
+  renderProseToc();
+
+  const paneExercises = extractExercisesFromProse(proseEl);
+  splitState.paneExtracted[side] = paneExercises;
+
+  const syncSplitUrlQuery = () => {
+    const h = location.hash || '';
+    if (!h.startsWith('#split')) return;
+    const nextHash = buildSplitHash(splitState.leftId, splitState.rightId, splitState.paneViews);
+    if (location.hash !== nextHash) {
+      history.replaceState(null, '', location.pathname + location.search + nextHash);
+    }
+  };
+
+  const applyPaneView = (targetView, deckOpts = {}) => {
+    const nextView = (targetView === 'slides' && paneExercises.items.length > 0) ? 'slides' : 'prose';
+    splitState.paneViews[side] = nextView;
+
+    headEl?.querySelectorAll('.split-view-btn').forEach(btn => {
+      const active = btn.dataset.paneView === nextView;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', String(active));
+    });
+
+    if (nextView === 'slides' && deckMountEl) {
+      splitState.paneDecks[side]?.destroy?.();
+      proseEl.hidden = true;
+      deckMountEl.hidden = false;
+      scrollEl.scrollTop = 0;
+
+      const oppSide = side === 'left' ? 'right' : 'left';
+      const canLocateOpp = () =>
+        splitState.paneViews[oppSide] === 'prose' &&
+        splitState[oppSide + 'Id'] === docId &&
+        Boolean($(`#split-prose-${oppSide}`));
+
+      splitState.paneDecks[side] = createInlineExerciseDeck(deckMountEl, {
+        docId,
+        extracted: paneExercises,
+        initialFilter: deckOpts.filter || 'all',
+        initialDeckLayout: deckOpts.deckLayout,
+        initialQIndex: Number.isFinite(deckOpts.qIndex) ? deckOpts.qIndex : 0,
+        initialSide: deckOpts.side || 'question',
+        compact: true,
+        esc,
+        lightboxCtrl,
+        onTocSync: (tocMarkup, bindFn) => {
+          if (!tocPop) return;
+          if (!tocMarkup) {
+            tocPop.innerHTML = `<div class="split-toc-empty">暂无题目</div>`;
+            return;
+          }
+          tocPop.innerHTML = `<div class="split-toc-head">本讲题单</div>` + tocMarkup;
+          bindFn(tocPop);
+          tocPop.querySelectorAll('a').forEach(a => {
+            a.addEventListener('click', closeAllSplitTocs);
+          });
+        },
+        onProgress: pct => {
+          if (progBar) progBar.style.width = `${pct.toFixed(1)}%`;
+          if (splitState.activePane === side) {
+            const rp = $('#read-progress');
+            if (rp) rp.style.transform = `scaleX(${(pct / 100).toFixed(4)})`;
+          }
+        },
+        onLocateInProse: item => {
+          if (canLocateOpp()) {
+            const oppProse = $(`#split-prose-${oppSide}`);
+            let target = item.sourceHeadingId
+              ? oppProse.querySelector(`[id="${CSS.escape(item.sourceHeadingId)}"]`)
+              : null;
+            if (!target) {
+              const needle = (item.label || item.titlePlain || '').replace(/\s+/g, '');
+              for (const h of oppProse.querySelectorAll('h2, h3, h4, h5')) {
+                if (h.textContent.replace(/\s+/g, '').includes(needle)) { target = h; break; }
+              }
+            }
+            if (target) {
+              oppProse.querySelectorAll('.ex-ref-highlight').forEach(el => el.classList.remove('ex-ref-highlight'));
+              target.classList.add('ex-ref-highlight');
+              const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+              target.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+              return;
+            }
+          }
+          applyPaneView('prose');
+          if (item.sourceEl && item.sourceEl.isConnected) {
+            proseEl.querySelectorAll('.ex-ref-highlight').forEach(el => el.classList.remove('ex-ref-highlight'));
+            item.sourceEl.classList.add('ex-ref-highlight');
+            const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+            item.sourceEl.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+          }
+        },
+      });
+    } else {
+      splitState.paneDecks[side]?.destroy?.();
+      splitState.paneDecks[side] = null;
+      if (deckMountEl) deckMountEl.hidden = true;
+      if (proseEl) proseEl.hidden = false;
+      renderProseToc();
+      onPaneScroll();
+    }
+    updateSplitToolbar();
+    syncSplitUrlQuery();
+  };
+  splitState.paneApplyView[side] = applyPaneView;
+
+  if (paneExercises.items.length > 0) {
+    loadCssOnce(`./exercise-mode.css?v=${ASSET_VER}`);
+    const { all: pAll, example: pEx, guided: pGd, homework: pHw } = paneExercises.counts;
+    const pBreakdown = [pEx ? `例题 ${pEx}` : '', pGd ? `引导 ${pGd}` : '', pHw ? `课后 ${pHw}` : ''].filter(Boolean).join(' · ');
+
+    mountSplitViewSeg(side);
+
+    const oppSide = side === 'left' ? 'right' : 'left';
+    const launchFromProse = opts => {
+      // Bidirectional sync: if opposite pane shows the same chapter in Slides (or any Slides), jump it!
+      if (splitState.paneViews[oppSide] === 'slides' && splitState[oppSide + 'Id'] === docId && splitState.paneDecks[oppSide]) {
+        if (opts.item?.key && splitState.paneDecks[oppSide].jumpToKey(opts.item.key)) {
+          splitState.activePane = oppSide;
+          updateSplitToolbar();
+          return;
+        }
+      }
+      applyPaneView('slides', { deckLayout: 'slides', ...opts });
+    };
+
+    injectProseExerciseEntry(proseEl, paneExercises, {
+      inSplitPane: true,
+      onOpenSlides: launchFromProse,
+      onOpenQaSplit: opts => launchFromProse({ ...opts, deckLayout: 'qa-split' }),
+      onOpenSplitWithLecture: null,
+    });
   }
 
   const tocLinks = tocPop ? [...tocPop.querySelectorAll('a')] : [];
-  const onPaneScroll = () => {
+  function onPaneScroll() {
+    if (splitState.paneViews[side] === 'slides') return;
     const maxS = Math.max(1, scrollEl.scrollHeight - scrollEl.clientHeight);
     const pct = scrollEl.scrollHeight <= scrollEl.clientHeight
       ? 100
@@ -2686,7 +3188,11 @@ async function renderSplitPane(side, docId) {
     }
   };
   scrollEl.onscroll = onPaneScroll;
-  onPaneScroll();
+  if (splitState.paneViews[side] === 'slides' && paneExercises.items.length > 0) {
+    applyPaneView('slides', splitState.paneInitialOpts[side] || {});
+  } else {
+    onPaneScroll();
+  }
 }
 
 function mountSplitShell() {
@@ -2715,7 +3221,7 @@ function mountSplitShell() {
           <button type="button" class="split-tool-btn" id="split-sync-btn" hidden title="翻章时自动同步配套讲义">🔗 同步翻章</button>
           <button type="button" class="split-tool-btn" id="split-swap-btn" title="互换左右讲义">⇄ 互换</button>
           <button type="button" class="split-tool-btn" id="split-link-btn" title="复制分屏链接">link</button>
-          <button type="button" class="split-tool-btn is-exit" id="split-exit-btn" title="退出分屏返回单栏阅读">✕ 退出分屏</button>
+          <button type="button" class="split-tool-btn is-exit" id="split-exit-btn" title="退出分屏返回单栏阅读">${icon('x')}退出分屏</button>
         </div>
       </div>
       <div class="split-panes" id="split-panes">
@@ -2759,7 +3265,10 @@ function mountSplitShell() {
     updateSplitToolbar();
   });
   $('#split-swap-btn')?.addEventListener('click', () => {
-    location.hash = buildSplitHash(splitState.rightId, splitState.leftId);
+    location.hash = buildSplitHash(splitState.rightId, splitState.leftId, {
+      left: splitState.paneViews.right,
+      right: splitState.paneViews.left,
+    });
   });
   let copyTimer = null;
   $('#split-link-btn')?.addEventListener('click', async () => {
@@ -2854,7 +3363,7 @@ function mountSplitShell() {
   startReadingTimer(15);
 }
 
-async function renderSplit(rawLeft, rawRight, version) {
+async function renderSplit(rawLeft, rawRight, version, splitOpts = {}) {
   const leftId = rawLeft && rawLeft !== '_' && docMap.has(rawLeft) ? rawLeft : '';
   const rightId = rawRight && rawRight !== '_' && docMap.has(rawRight) ? rawRight : '';
 
@@ -2865,6 +3374,14 @@ async function renderSplit(rawLeft, rawRight, version) {
 
   splitState.leftId = leftId;
   splitState.rightId = rightId;
+  splitState.paneViews = {
+    left: splitOpts.leftView === 'slides' ? 'slides' : 'prose',
+    right: splitOpts.rightView === 'slides' ? 'slides' : 'prose',
+  };
+  splitState.paneInitialOpts = {
+    left: splitOpts.leftDeckOpts || null,
+    right: splitOpts.rightDeckOpts || null,
+  };
   if (leftId && !rightId && splitState.mobileView === 'right') splitState.mobileView = 'left';
   if (rightId && !leftId && splitState.mobileView === 'left') splitState.mobileView = 'right';
 
@@ -2892,6 +3409,9 @@ async function renderSplit(rawLeft, rawRight, version) {
       tasks.push(renderSplitPane(side, targetId));
     } else {
       renderSplitPaneHeader(side, targetId);
+      if (splitState.paneApplyView[side]) {
+        splitState.paneApplyView[side](splitState.paneViews[side], splitState.paneInitialOpts[side] || {});
+      }
     }
   }
   await Promise.all(tasks);
@@ -2935,7 +3455,7 @@ function startReadingTimer(estimatedMinutes = 10) {
   const renderClock = () => {
     clock.textContent = fmt(seconds);
     wrap.classList.toggle('is-paused', paused || document.hidden);
-    toggleBtn.textContent = paused ? '▶' : '❚❚';
+    toggleBtn.innerHTML = paused ? icon('play') : icon('pause');
   };
   wrap.hidden = false;
   requestAnimationFrame(() => wrap.classList.add('is-visible'));
@@ -2948,10 +3468,10 @@ function startReadingTimer(estimatedMinutes = 10) {
     if (seconds % 60 === 0 && milestones.includes(mins) && !shown.has(mins)) {
       shown.add(mins);
       const hint = mins >= 30 ? '已深度阅读很久，建议起身远眺放松一下' : mins >= 15 ? '保持专注，顺便眨眨眼放松肩颈' : '渐入佳境';
-      showToast(`// 已阅读 ${mins} 分钟 · ${hint}`);
+      showToast(`已阅读 ${mins} 分钟 · ${hint}`);
     } else if (estimatedMinutes >= 3 && seconds === estimatedMinutes * 60 && !shown.has('est')) {
       shown.add('est');
-      if (!shown.has(estimatedMinutes)) showToast(`// 已达到预计阅读时长 ${estimatedMinutes} 分钟`);
+      if (!shown.has(estimatedMinutes)) showToast(`已达到预计阅读时长 ${estimatedMinutes} 分钟`);
     }
   }, 1000);
   const onVis = () => renderClock();
@@ -2996,7 +3516,22 @@ async function route() {
         }
       }
       if (version !== renderVersion) return;
-      await renderSplit(leftPart, rightPart, version);
+      const lq = Number(params.get('lq'));
+      const rq = Number(params.get('rq'));
+      await renderSplit(leftPart, rightPart, version, {
+        leftView: params.get('left') === 'slides' ? 'slides' : 'prose',
+        rightView: params.get('right') === 'slides' ? 'slides' : 'prose',
+        leftDeckOpts: {
+          qIndex: Number.isFinite(lq) && lq > 0 ? lq - 1 : 0,
+          filter: params.get('lf') || 'all',
+          deckLayout: params.get('ld') || 'slides',
+        },
+        rightDeckOpts: {
+          qIndex: Number.isFinite(rq) && rq > 0 ? rq - 1 : 0,
+          filter: params.get('rf') || 'all',
+          deckLayout: params.get('rd') || 'slides',
+        },
+      });
       return;
     }
 
@@ -3023,7 +3558,20 @@ async function route() {
         }
       }
       if (version !== renderVersion) return;
-      await renderReader(docId, version);
+      const exView = params.get('view');
+      const exMode = params.get('mode');
+      const exDeck = params.get('deck');
+      const exLayout = params.get('layout');
+      const exFilter = params.get('filter');
+      const exQ = Number(params.get('q'));
+      await renderReader(docId, version, {
+        view: exView,
+        mode: exMode,
+        deck: exDeck,
+        layout: exLayout,
+        filter: exFilter,
+        qIndex: Number.isFinite(exQ) && exQ > 0 ? exQ - 1 : 0,
+      });
     } else if (view.startsWith('course/')) {
       let courseId = view.slice(7);
       let sid = inferSubjectId(courseId);

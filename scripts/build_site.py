@@ -13,10 +13,12 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import sys
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
+from typing import Any
 from urllib.parse import unquote
 
 from PIL import Image, ImageOps
@@ -160,6 +162,158 @@ def strip_md_emphasis_outside_math(title: str) -> str:
             out.append(re.sub(r"[`*_]", "", part))
     return "".join(out).strip()
 
+def _clean_md_cell(val: Any) -> str:
+    return re.sub(r"\s+", " ", str(val or "").replace("|", "\\|")).strip()
+
+
+def distill_english_after_class_notes(raw_md: str, ch_meta: dict, md_path: Path) -> str:
+    """Distill full 8-lesson English lecture.md into crisp After-Class Notes (课后笔记)."""
+    m_h1 = re.search(r"^#\s+(.+)$", raw_md, re.M)
+    h1_title = m_h1.group(1).strip() if m_h1 else md_path.stem
+
+    parts: list[str] = [f"# {h1_title}\n"]
+
+    # Compact 3-line After-Class Notes Banner
+    scen_zh = ch_meta.get("scenarioZh") or ch_meta.get("scenarioEn") or ""
+    skill_zh = ch_meta.get("speakingSkillZh") or ch_meta.get("speakingSkillEn") or ""
+    cefr = ch_meta.get("cefr") or ""
+    m_event = re.search(r"^- \*\*本集核心事件\*\*[：:]\s*(.+)$", raw_md, re.M)
+
+    lead_lines = ["> **📌 课后速查笔记（After-Class Notes）**"]
+    if cefr or scen_zh:
+        meta_bits = []
+        if cefr:
+            meta_bits.append(f"**CEFR {cefr}**")
+        if scen_zh:
+            meta_bits.append(f"**场景**：{scen_zh}")
+        lead_lines.append("> - " + " ｜ ".join(meta_bits))
+    if skill_zh:
+        lead_lines.append(f"> - **核心能力**：{skill_zh}")
+    if m_event:
+        ev_txt = re.sub(r"\s+", " ", m_event.group(1)).strip()
+        if len(ev_txt) > 180:
+            ev_txt = ev_txt[:177].rstrip("，。；;,. ") + "…"
+        lead_lines.append(f"> - **剧情线**：{ev_txt}")
+    lead_lines.append(
+        "> - **精讲联动**：上方 **`01B 词源精讲`**（按词根家族串讲本讲高阶词）与 **`03B 全讲精讲`**（精读、韵律、剧集拉片、句型与盲盒）已全量覆盖；"
+        "本页浓缩为课后笔记（[📚 前往 12 大主题词库按词根复习 ↗](#english/lexicon)）。"
+    )
+    parts.append("\n".join(lead_lines))
+
+    # Section 1: Preserve Part 6A Speaking Mind-Map verbatim (SVG or ASCII)
+    m_p6 = re.search(r"^##\s+Part\s*6[^\n]*\n(.*?)(?=\n##\s+Part\s*7|\Z)", raw_md, re.M | re.S)
+    if m_p6:
+        p6_body = m_p6.group(1)
+        m_mm = re.search(r"^###\s+[^\n]+\n(.*?)(?=\n###\s+|\Z)", p6_body, re.M | re.S)
+        mm_content = (m_mm.group(1) if m_mm else p6_body).strip()
+        mm_content = re.sub(r"\n---\s*$", "", mm_content).strip()
+        if mm_content:
+            parts.append("## 🧭 口语逻辑思维导图\n\n" + mm_content)
+
+    # Section 2: 24-30 Word Vocabulary & Etymology Table (or Part 2 fallback)
+    etym_path = md_path.parent / "vocab_etymology.json"
+    etym_rows = []
+    if etym_path.is_file():
+        try:
+            raw_et = json.loads(etym_path.read_text(encoding="utf-8"))
+            if isinstance(raw_et, list) and raw_et:
+                etym_rows = raw_et
+        except Exception:
+            etym_rows = []
+
+    if etym_rows:
+        tier_cn = {"core": "核心", "inline": "随文", "advanced": "进阶"}
+        tbl = [
+            f"## 📘 全景词汇与词源笔记（{len(etym_rows)} 词）\n",
+            "> 已同步接入上方 **01B 词源精讲** 音频时间戳与 **12 大主题词库**；悬停或点击高亮词即可查看词根词缀并跳听晓彤精讲。\n",
+            "| # | 词汇 & 音标 | 词根词缀与同根家族 | 语用释义与搭配 | 场景例句 |",
+            "| :-: | :--- | :--- | :--- | :--- |",
+        ]
+        for idx, item in enumerate(etym_rows, 1):
+            w = _clean_md_cell(item.get("word"))
+            pos = _clean_md_cell(item.get("pos"))
+            ipa = _clean_md_cell(item.get("ipa")).strip("/")
+            tier = tier_cn.get(str(item.get("tier") or "inline"), "核心")
+            proot = _clean_md_cell(item.get("primary_root"))
+            brk = _clean_md_cell(item.get("root_breakdown"))
+            et_zh = _clean_md_cell(item.get("etymology_zh"))
+            cogs = ", ".join(_clean_md_cell(c) for c in (item.get("cognates") or []) if _clean_md_cell(c))
+            zh = _clean_md_cell(item.get("meaning_zh"))
+            col = _clean_md_cell(item.get("collocations"))
+            ex = _clean_md_cell(item.get("example_en"))
+
+            c1 = f"**{w}**" + (f" (*{pos}*)" if pos else "") + f" `{tier}`" + (f"<br>`/{ipa}/`" if ipa else "")
+            c2_bits = []
+            root_tag = f"**[词根 {proot}]** " if proot and proot not in ("native-en", "proper-noun", "onomatopoeia") else ""
+            if brk or root_tag:
+                c2_bits.append(f"{root_tag}`{brk}`" if brk else root_tag.strip())
+            if et_zh:
+                c2_bits.append(et_zh)
+            if cogs:
+                c2_bits.append(f"*同根*：{cogs}")
+            c2 = "<br>".join(c2_bits) or "—"
+            c3 = zh + (f"<br>*搭配*：{col}" if col else "")
+            tbl.append(f"| {idx} | {c1} | {c2} | {c3} | {ex} |")
+        parts.append("\n".join(tbl))
+    else:
+        m_p2 = re.search(r"^##\s+Part\s*2[^\n]*\n(.*?)(?=\n---\s*\n##\s+Part\s*3|\n##\s+Part\s*3|\Z)", raw_md, re.M | re.S)
+        if m_p2:
+            p2_body = re.sub(r"\n---\s*$", "", m_p2.group(1)).strip()
+            parts.append("## 📘 核心词汇速查\n\n" + p2_body)
+
+    # Section 3: Pragmatic / Subtext Decodings + Pocket Drills Table
+    sec3_chunks: list[str] = []
+    m_prag = re.search(
+        r"^###\s+(?:潜台词|黑话|语用)[^\n]*\n(.*?)(?=\n---\s*\n|\n##\s+Part\s*5|\Z)",
+        raw_md,
+        re.M | re.S,
+    )
+    if m_prag:
+        sec3_chunks.append("### 潜台词与语用解码\n\n" + m_prag.group(1).strip())
+    else:
+        m_pros = re.search(
+            r"^###\s+语音与韵律精讲[^\n]*\n(.*?)(?=\n####\s|\n---\s*\n|\n##\s+Part\s*4|\Z)",
+            raw_md,
+            re.M | re.S,
+        )
+        if m_pros:
+            sec3_chunks.append("### 语音与韵律要点\n\n" + m_pros.group(1).strip())
+
+    m_p5 = re.search(r"^##\s+Part\s*5[^\n]*\n(.*?)(?=\n---\s*\n##\s+Part\s*6|\n##\s+Part\s*6|\Z)", raw_md, re.M | re.S)
+    if m_p5:
+        tbl_lines = [ln for ln in m_p5.group(1).splitlines() if ln.strip().startswith("|")]
+        if len(tbl_lines) >= 3:
+            sec3_chunks.append("### 高频口袋句型（`D01`–`D12`）\n\n" + "\n".join(tbl_lines))
+
+    if sec3_chunks:
+        parts.append("## 💡 语用解码与高频口袋句型\n\n" + "\n\n".join(sec3_chunks))
+
+    # Section 4: Folded Listening Cloze Self-Check
+    m_cloze = re.search(
+        r"^###\s+(?:A\.\s+)?Listening\s+Cloze[^\n]*\n(.*?)(?=\n###\s+(?:B\.|Full Transcript)|\Z)",
+        raw_md,
+        re.M | re.S,
+    )
+    m_key = re.search(
+        r"^####\s+Cloze\s+Answer\s+Key[^\n]*\n(.*?)(?=\n###\s|\n---\s*\n|\n##\s|\Z)",
+        raw_md,
+        re.M | re.S,
+    )
+    if m_cloze:
+        cloze_inner = m_cloze.group(1).strip()
+        if m_key:
+            cloze_inner += "\n\n#### 参考答案（Cloze Answer Key）\n\n" + m_key.group(1).strip()
+        parts.append(
+            "## 🎧 课后盲听自测（折叠）\n\n"
+            "<details class=\"afterclass-fold\">\n"
+            "<summary>🎧 展开本讲盲听填空自测与参考答案</summary>\n\n"
+            + cloze_inner
+            + "\n\n</details>"
+        )
+
+    return "\n\n---\n\n".join(parts).strip() + "\n"
+
+
 def extract_md_meta(path: Path):
     text = path.read_text(encoding="utf-8", errors="ignore")
     title = None
@@ -235,40 +389,114 @@ def link_or_copy(src: Path, dst: Path) -> None:
         shutil.copy2(src, dst)
 
 
+STEREO_AUDIO_STEMS = {
+    "scene_dialogue",
+    "reading_a",
+    "reading_b",
+    "episode_intro",
+    "episode_outro",
+}
+
+
+def encode_mp3_to_webm(src_mp3: Path, dst_webm: Path) -> Path:
+    """Transcode a chapter MP3 master to seekable WebM Opus if missing or stale."""
+    dst_webm.parent.mkdir(parents=True, exist_ok=True)
+    src_st = src_mp3.stat()
+    if (
+        dst_webm.is_file()
+        and dst_webm.stat().st_size > 1000
+        and dst_webm.stat().st_mtime_ns == src_st.st_mtime_ns
+    ):
+        return dst_webm
+
+    tmp = dst_webm.with_suffix(".tmp.webm")
+    if src_mp3.stem in STEREO_AUDIO_STEMS:
+        cmd = [
+            "ffmpeg", "-y", "-v", "error", "-i", str(src_mp3),
+            "-c:a", "libopus", "-b:a", "32k", "-vbr", "on",
+            "-compression_level", "10", "-application", "audio",
+            "-f", "webm", "-cues_to_front", "1", str(tmp),
+        ]
+    else:
+        cmd = [
+            "ffmpeg", "-y", "-v", "error", "-i", str(src_mp3),
+            "-c:a", "libopus", "-b:a", "24k", "-vbr", "on",
+            "-compression_level", "10", "-application", "voip", "-ac", "1",
+            "-f", "webm", "-cues_to_front", "1", str(tmp),
+        ]
+    try:
+        subprocess.run(cmd, check=True)
+        if not tmp.is_file() or tmp.stat().st_size <= 1000:
+            raise RuntimeError(f"Encoded WebM too small or missing: {tmp}")
+        os.replace(tmp, dst_webm)
+        os.utime(dst_webm, ns=(src_st.st_atime_ns, src_st.st_mtime_ns))
+    finally:
+        if tmp.exists():
+            tmp.unlink()
+    return dst_webm
+
+
+def _rewrite_manifest_mp3_to_webm(obj: Any) -> Any:
+    """Recursively rewrite string values under 'file' keys from .mp3 to .webm."""
+    if isinstance(obj, dict):
+        out = {}
+        for k, v in obj.items():
+            if k == "file" and isinstance(v, str) and v.lower().endswith(".mp3"):
+                out[k] = v[:-4] + ".webm"
+            else:
+                out[k] = _rewrite_manifest_mp3_to_webm(v)
+        return out
+    if isinstance(obj, list):
+        return [_rewrite_manifest_mp3_to_webm(item) for item in obj]
+    return obj
+
+
 def sync_english_audio_dir(src_audio_dir: Path, chapter_id: str, audio_slug: str = "english-36"):
-    """Sync audio/chXX/*.mp3 + qa_box/*.mp3 + audio_manifest.json into site/audio/<audio_slug>/chXX/."""
+    """Transcode audio/chXX/*.mp3 + qa_box/*.mp3 to WebM Opus and rewrite audio_manifest.json in site/audio/."""
     manifest_src = src_audio_dir / "audio_manifest.json"
     if not manifest_src.is_file():
         return None
     dst_dir = AUDIO_OUT_DIR / audio_slug / chapter_id
     dst_dir.mkdir(parents=True, exist_ok=True)
 
-    # Sync audio_manifest.json and all mp3s under src_audio_dir (skip internal checkpoints)
+    # Remove any stale .mp3 files in site destination
+    for old_mp3 in dst_dir.rglob("*.mp3"):
+        if old_mp3.is_file() or old_mp3.is_symlink():
+            old_mp3.unlink()
+
+    mp3_sources: list[tuple[Path, Path]] = []
     for fp in src_audio_dir.rglob("*"):
         if not fp.is_file():
             continue
-        if not (fp.suffix.lower() == ".mp3" or fp.name == "audio_manifest.json"):
-            continue
-        rel = fp.relative_to(src_audio_dir)
-        link_or_copy(fp, dst_dir / rel)
+        if fp.suffix.lower() == ".mp3":
+            rel = fp.relative_to(src_audio_dir).with_suffix(".webm")
+            mp3_sources.append((fp, dst_dir / rel))
+
+    if mp3_sources:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=min(8, os.cpu_count() or 4)) as pool:
+            futs = [pool.submit(encode_mp3_to_webm, s, d) for s, d in mp3_sources]
+            for fut in concurrent.futures.as_completed(futs):
+                fut.result()
 
     try:
         adata = json.loads(manifest_src.read_text(encoding="utf-8"))
     except Exception:
         return None
 
-    # Count actual mp3 tracks & total duration/bytes
+    webm_files = [p for p in dst_dir.rglob("*.webm") if p.is_file()]
     total_dur = float(adata.get("total_duration_s") or 0)
-    total_bytes = int(adata.get("total_size_bytes") or 0)
-    mp3_files = [p for p in dst_dir.rglob("*.mp3") if p.is_file()]
-    if not total_bytes and mp3_files:
-        total_bytes = sum(p.stat().st_size for p in mp3_files)
+    total_bytes = sum(p.stat().st_size for p in webm_files)
+
+    adata = _rewrite_manifest_mp3_to_webm(adata)
+    adata["total_size_bytes"] = total_bytes
+    manifest_dst = dst_dir / "audio_manifest.json"
+    manifest_dst.write_text(json.dumps(adata, ensure_ascii=False, indent=2), encoding="utf-8")
 
     return {
         "audioManifest": f"audio/{audio_slug}/{chapter_id}/audio_manifest.json",
-        "audioReady": len(mp3_files) > 0,
+        "audioReady": len(webm_files) > 0,
         "audioDurationS": round(total_dur, 1),
-        "audioTrackCount": len(mp3_files),
+        "audioTrackCount": len(webm_files),
         "audioSizeBytes": total_bytes,
     }
 
@@ -290,6 +518,10 @@ def validate_source_mounts(src_root: Path, allow_partial: bool = False) -> list[
         target = (src_root / "人文社科_体系版") if dname == "人文社科" else (src_root / dname)
         if dname == "人文社科" and not target.exists() and src_root != DEFAULT_ORIG_ROOT:
             fb = DEFAULT_ORIG_ROOT / "人文社科_体系版"
+            if fb.exists():
+                target = fb
+        elif dname == "英语" and not target.exists() and src_root != DEFAULT_ORIG_ROOT:
+            fb = DEFAULT_ORIG_ROOT / "英语"
             if fb.exists():
                 target = fb
         if target.is_symlink() and not target.exists():
@@ -791,7 +1023,13 @@ def restore_code_spans(text: str, saved: list[str]) -> str:
 
 def sanitize_local_paths(text: str) -> str:
     fenced: list[str] = []
-    s = FENCE_RE.sub(lambda m: f"ZXSANFENCE{len(fenced) + (fenced.append(m.group(0)) or 0) - 1}XZ", text)
+
+    def _stash_fence(m):
+        idx = len(fenced)
+        fenced.append(m.group(0))
+        return f"ZXSANFENCE{idx}XZ"
+
+    s = FENCE_RE.sub(_stash_fence, text)
     s = FILE_URI_MD_RE.sub(r"\1", s)
     s = RAW_LOCAL_PATH_RE.sub("讲义/", s)
     s = RAW_HOME_DIR_RE.sub("~/", s)
@@ -1007,6 +1245,13 @@ def build_edition_plan(edition: str, src_root: Path, inbox_root: Path | None, id
 
                     if md_path is not None:
                         raw_text, title, minutes = extract_md_meta(md_path)
+                        if course.get("courseType") == "english-36" and not (is_rich and item.get("isOverview")):
+                            raw_text = distill_english_after_class_notes(
+                                raw_text,
+                                (item.get("chapterMeta") if is_rich else None) or {},
+                                md_path,
+                            )
+                            minutes = max(3, round(len(raw_text) / 1400))
                         num_label, fallback_title = parse_chapter_num(md_path.stem)
                         if not title or title == md_path.stem:
                             title = (item.get("fallbackTitle") if is_rich else None) or fallback_title
@@ -1016,7 +1261,9 @@ def build_edition_plan(edition: str, src_root: Path, inbox_root: Path | None, id
                         by_course_stem.setdefault((course_id, md_path.stem), doc_id)
                         by_subj_name.setdefault((subj["id"], orig_name), doc_id)
                         by_subj_stem.setdefault((subj["id"], md_path.stem), doc_id)
-                        alias_lookup_docs[(subj["id"], course["name"], track["name"], orig_name)] = doc_id
+                        alias_lookup_docs[(subj["id"], course["name"], track["name"], ch_meta_id or orig_name)] = doc_id
+                        if not ch_meta_id:
+                            alias_lookup_docs[(subj["id"], course["name"], track["name"], orig_name)] = doc_id
                         docs_plan.append({
                             "subj_id": subj["id"],
                             "course_id": course_id,
@@ -1297,7 +1544,11 @@ def finalize_edition_write(plan: dict, asset_dims: dict[str, tuple[int, int]]):
                         tname = pt.get("name", "")
                         for pd in pt.get("docs", []):
                             oname = pd.get("origName", "")
-                            new_did = plan["alias_lookup_docs"].get((sid, cname, tname, oname))
+                            ch_key = (pd.get("chapterMeta") or {}).get("chapterId") or oname
+                            new_did = (
+                                plan["alias_lookup_docs"].get((sid, cname, tname, ch_key))
+                                or plan["alias_lookup_docs"].get((sid, cname, tname, oname))
+                            )
                             if new_did and pd.get("id") and pd["id"] != new_did:
                                 aliases_docs[pd["id"]] = new_did
             if aliases_docs or aliases_courses:

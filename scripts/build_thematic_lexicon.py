@@ -15,14 +15,23 @@ from __future__ import annotations
 
 import json
 import re
+import sys
 from collections import Counter, defaultdict
 from pathlib import Path
+
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
+
+from word_card_utils import sanitize_cognates, word_audio_rel_path, word_key
 
 OUT_ROOT = Path("/home/zhu/Projects/junfeng-lectures/site")
 CATALOG_PATH = OUT_ROOT / "data" / "catalog.json"
 VOCAB_DIR = OUT_ROOT / "data" / "vocab"
 LEXICON_OUT = OUT_ROOT / "data" / "vocab_lexicon.json"
 THEME_CACHE_PATH = Path("/home/zhu/讲义/英语/lexicon_theme_cache.json")
+GLOBAL_ETYM_CACHE_PATH = Path("/home/zhu/讲义/英语/lexicon_etymology_cache.json")
+COMPACT_CARDS_JSON = Path("/home/zhu/讲义/英语/word_deep_cards.json")
 
 COURSE_DIR_BY_ID = {
     "english-01-a98e41": Path("/home/zhu/讲义/英语/学术英语听说36讲"),
@@ -268,15 +277,20 @@ def extract_manifest_clips(audio_manifest_path: Path, doc_id: str, ch_label: str
     tr = am.get("tracks") or am
     clips = []
 
-    def add_turn(t: dict, rel_file: str, priority: int) -> None:
-        txt = (t.get("text") or "").strip()
+    def add_span(
+        rel_file: str,
+        st: float | int | None,
+        ed: float | int | None,
+        spk: str,
+        en_txt: str,
+        zh_txt: str,
+        priority: int,
+    ) -> None:
+        txt = (en_txt or "").strip()
         if not txt or not rel_file:
             return
-        st = t.get("start_s")
-        ed = t.get("end_s")
         if st is None or ed is None or float(ed) <= float(st):
             return
-        # Derive audio URL path relative to site root (same format as catalog.json doc.audioManifest)
         clips.append({
             "priority": priority,
             "d": doc_id,
@@ -284,27 +298,97 @@ def extract_manifest_clips(audio_manifest_path: Path, doc_id: str, ch_label: str
             "f": rel_file,
             "s": round(float(st), 2),
             "e": round(float(ed), 2),
-            "spk": str(t.get("speaker") or "Narrator"),
+            "spk": str(spk or "Narrator"),
             "en": txt,
-            "zh": (t.get("text_zh") or "").strip(),
+            "zh": (zh_txt or "").strip(),
         })
+
+    def add_turn(t: dict, rel_file: str, priority: int) -> None:
+        add_span(
+            rel_file,
+            t.get("start_s"),
+            t.get("end_s"),
+            t.get("speaker") or "Narrator",
+            t.get("text") or "",
+            t.get("text_zh") or "",
+            priority,
+        )
 
     dlg = tr.get("audio_03_scene_dialogue") or {}
     if dlg.get("file"):
         for tn in dlg.get("turns") or []:
-            add_turn(tn, dlg["file"], 3)
+            add_turn(tn, dlg["file"], 4)
 
     for rk in ("reading_a", "reading_b"):
         rd = (tr.get("audio_01_readings") or {}).get(rk) or {}
         if rd.get("file"):
             for tn in rd.get("turns") or []:
-                add_turn(tn, rd["file"], 2)
+                add_turn(tn, rd["file"], 3)
+
+    qa_obj = tr.get("audio_05_qa_box")
+    qa_items = qa_obj if isinstance(qa_obj, list) else (qa_obj or {}).get("items", [])
+    for q in qa_items or []:
+        dur = float(q.get("duration_s") or 0)
+        if q.get("file") and q.get("text") and dur > 0:
+            add_span(
+                q["file"],
+                0.0,
+                dur,
+                q.get("speaker") or "Narrator",
+                q.get("text") or "",
+                q.get("text_zh") or q.get("hint_zh") or "",
+                2,
+            )
+
+    dr = tr.get("audio_04_drills") or {}
+    if dr.get("file"):
+        dr_file = dr["file"]
+        dr_spk = dr.get("speaker") or "Narrator"
+        for it in dr.get("items") or []:
+            has_prompt = bool((it.get("prompt_text") or "").strip())
+            if has_prompt:
+                add_span(
+                    dr_file,
+                    it.get("play1_start_s"),
+                    it.get("play1_end_s"),
+                    it.get("prompt_speaker") or dr_spk,
+                    it.get("prompt_text") or "",
+                    it.get("prompt_text_zh") or "",
+                    2,
+                )
+            if (it.get("text") or "").strip():
+                st = it.get("play2_start_s") if has_prompt else it.get("play1_start_s")
+                ed = it.get("play2_end_s") if has_prompt else it.get("play1_end_s")
+                add_span(
+                    dr_file,
+                    st,
+                    ed,
+                    it.get("response_speaker") or dr_spk,
+                    it.get("text") or "",
+                    it.get("text_zh") or "",
+                    2,
+                )
 
     for gk in ("audio_00_episode_intro", "audio_06_episode_outro"):
         gr = tr.get(gk) or {}
         if gr.get("file"):
             for tn in gr.get("turns") or []:
                 add_turn(tn, gr["file"], 1)
+
+    sh = tr.get("audio_02_shadowing") or {}
+    sc = sh.get("slow_chunked") or {}
+    if sc.get("file"):
+        sc_spk = sc.get("speaker") or "Lin_CN_Student"
+        for ck in sc.get("chunks") or []:
+            add_span(
+                sc["file"],
+                ck.get("start_s"),
+                ck.get("end_s"),
+                ck.get("speaker") or sc_spk,
+                ck.get("text") or "",
+                ck.get("text_zh") or "",
+                1,
+            )
 
     return clips
 
@@ -353,7 +437,7 @@ def infer_chapter_prior(course_id: str, title: str, stage: int) -> str:
         return "medical"
     if any(k in tl for k in ("varnish", "紫外", "cathedral", "教堂", "conserv", "京都", "kyoto", "修复", "archive")):
         return "heritage"
-    if any(k in tl for k in ("alfama", "菜谱", "bistro", "kitchen", "热灶", "sleeper", "卧铺", "餐车", "bakery")):
+    if any(k in tl for k in ("alfama", "菜谱", "bistro", "kitchen", "热灶", "sleeper", "卧铺", "餐车", "bakery", "pub", "酒吧", "café", "cafe", "咖啡", "cooking", "加菜", "餐", "dining", "dinner")):
         return "culinary"
     if any(k in tl for k in ("endowment", "gag", "law", "arbitrat", "deposition", "hearings", "听证", "封口", "证词", "作证")):
         return "legal"
@@ -363,10 +447,18 @@ def infer_chapter_prior(course_id: str, title: str, stage: int) -> str:
         return "tech"
     if any(k in tl for k in ("parliament", "policy", "lobby", "广播", "电视", "legislat", "法案")):
         return "policy"
+    if any(k in tl for k in ("joke", "冷笑话", "panic", "综合征", "尴尬", "awkward", "offer", "落选", "envy", "boundary", "边界", "apolog")):
+        return "psychology"
+    if any(k in tl for k in ("lift", "电梯", "barber", "寒暄", "luggage", "机场", "bill", "聚餐", "aa", "name", "叫错", "roommate", "small talk")):
+        return "life_work"
     if course_id == "english-02-e8c99c":
         return "life_work" if stage <= 2 else "academic"
     if course_id == "english-03-9feff8":
         return "legal"
+    if course_id == "english-04-fn16":
+        return {1: "maritime", 2: "culinary", 3: "heritage", 4: "maritime"}.get(stage, "maritime")
+    if course_id == "english-05-ah08":
+        return "psychology" if stage >= 4 else "life_work"
     return "academic"
 
 
@@ -377,6 +469,16 @@ def main() -> None:
 
     merged: dict[str, dict] = {}
     all_clips_by_doc: dict[str, tuple[str, list[dict]]] = {}
+    global_etym: dict[str, dict] = {}
+    if GLOBAL_ETYM_CACHE_PATH.is_file():
+        try:
+            raw_ge = json.loads(GLOBAL_ETYM_CACHE_PATH.read_text(encoding="utf-8"))
+            if isinstance(raw_ge, dict):
+                global_etym = {str(k).strip().lower(): v for k, v in raw_ge.items() if isinstance(v, dict)}
+        except Exception:
+            global_etym = {}
+    global_word_zh_clips: dict[str, dict] = {}
+    global_root_zh_clips: dict[str, dict] = {}
 
     for subj in catalog.get("subjects", []):
         if subj.get("id") != "english":
@@ -398,20 +500,83 @@ def main() -> None:
                     st_num = int(cm.get("stage") or 1)
                     prior = infer_chapter_prior(cid, f"{doc.get('title', '')} {cm.get('themeEn', '')}", st_num)
 
-                    # Read collocations from source lecture.md if present
+                    # Read collocations + etymology from source lecture.md & vocab_etymology.json if present
                     cols_map: dict[str, str] = {}
+                    etym_src_map: dict[str, dict] = {}
                     if cdir and ch_id:
                         lpath = cdir / "chapters" / ch_id / "lecture.md"
                         if lpath.is_file():
                             cols_map = parse_part2_collocations(lpath.read_text(encoding="utf-8"))
+                        epath = cdir / "chapters" / ch_id / "vocab_etymology.json"
+                        if epath.is_file():
+                            try:
+                                raw_e = json.loads(epath.read_text(encoding="utf-8"))
+                                if isinstance(raw_e, list):
+                                    for item in raw_e:
+                                        w_low = str(item.get("word") or "").strip().lower()
+                                        if w_low:
+                                            etym_src_map[w_low] = item
+                                            if w_low not in cols_map and item.get("collocations"):
+                                                cols_map[w_low] = str(item["collocations"]).strip()
+                            except Exception:
+                                pass
 
                     # Preload audio clips for this chapter
                     am_path = OUT_ROOT / doc["audioManifest"]
                     base_url = str(doc["audioManifest"]).rsplit("/", 1)[0]
-                    clips = extract_manifest_clips(am_path, doc["id"], f"{season_code.upper()} · 第{doc.get('num', '')}讲")
+                    ch_lbl = f"{season_code.upper()} · 第{doc.get('num', '')}讲"
+                    clips = extract_manifest_clips(am_path, doc["id"], ch_lbl)
                     for cl in clips:
                         cl["u"] = f"{base_url}/{cl['f'].lstrip('./')}"
                     all_clips_by_doc[doc["id"]] = (prior, clips)
+
+                    zh_bd_file = ""
+                    if am_path.is_file():
+                        try:
+                            am_raw = json.loads(am_path.read_text(encoding="utf-8"))
+                            tracks_raw = am_raw.get("tracks") or {}
+                            vb_raw = tracks_raw.get("audio_01b_vocab_breakdown") or {}
+                            if vb_raw.get("file"):
+                                vb_u = f"{base_url}/{str(vb_raw['file']).lstrip('./')}"
+                                for wk, wc in (vb_raw.get("word_cues") or {}).items():
+                                    w_low = wk.strip().lower()
+                                    if w_low and w_low not in global_word_zh_clips and isinstance(wc, dict) and "start_s" in wc:
+                                        global_word_zh_clips[w_low] = {
+                                            "d": doc["id"],
+                                            "lbl": ch_lbl,
+                                            "u": vb_u,
+                                            "s": round(float(wc["start_s"]), 3),
+                                            "e": round(float(wc.get("end_s", wc["start_s"] + 15.0)), 3),
+                                            "kind": "word",
+                                        }
+                                for rk, rc in (vb_raw.get("root_cues") or {}).items():
+                                    r_low = rk.strip().lower()
+                                    if r_low and r_low not in global_root_zh_clips and isinstance(rc, dict) and "start_s" in rc:
+                                        global_root_zh_clips[r_low] = {
+                                            "d": doc["id"],
+                                            "lbl": ch_lbl,
+                                            "u": vb_u,
+                                            "s": round(float(rc["start_s"]), 3),
+                                            "e": round(float(rc.get("end_s", rc["start_s"] + 15.0)), 3),
+                                            "kind": "root",
+                                            "root": r_low,
+                                        }
+                            zh_bd_raw = tracks_raw.get("audio_03b_zh_breakdown") or {}
+                            if zh_bd_raw.get("file"):
+                                zh_bd_file = f"{base_url}/{str(zh_bd_raw['file']).lstrip('./')}"
+                                for wk, wc in (zh_bd_raw.get("word_cues") or {}).items():
+                                    w_low = wk.strip().lower()
+                                    if w_low and w_low not in global_word_zh_clips and isinstance(wc, dict) and "start_s" in wc:
+                                        global_word_zh_clips[w_low] = {
+                                            "d": doc["id"],
+                                            "lbl": ch_lbl,
+                                            "u": zh_bd_file,
+                                            "s": round(float(wc["start_s"]), 3),
+                                            "e": round(float(wc.get("end_s", wc["start_s"] + 15.0)), 3),
+                                            "kind": "word",
+                                        }
+                        except Exception:
+                            zh_bd_file = ""
 
                     for e in vdata.get("entries", []):
                         key = e["en"].strip().lower()
@@ -419,6 +584,55 @@ def main() -> None:
                             continue
                         tier = e.get("tier", "level")
                         lvl = e.get("level") or vdata.get("bucket") or "B2"
+                        e_etym = None
+                        if key in global_etym:
+                            ge = global_etym[key]
+                            e_etym = {
+                                "brk": str(ge.get("root_breakdown") or "").strip(),
+                                "note": str(ge.get("etymology_zh") or "").strip(),
+                                "cog": sanitize_cognates(e["en"], ge.get("cognates") or [])[:5],
+                            }
+                            if ge.get("primary_root"):
+                                e_etym["root"] = str(ge["primary_root"]).strip().lower()
+                            if ge.get("root_meaning"):
+                                e_etym["rmean"] = str(ge["root_meaning"]).strip()
+                        elif isinstance(e.get("etym"), dict):
+                            e_etym = dict(e["etym"])
+                            if e_etym.get("cog"):
+                                e_etym["cog"] = sanitize_cognates(e["en"], e_etym["cog"])[:5]
+                        if not e_etym and key in etym_src_map:
+                            src_e = etym_src_map[key]
+                            e_etym = {
+                                "brk": str(src_e.get("root_breakdown") or "").strip(),
+                                "note": str(src_e.get("etymology_zh") or "").strip(),
+                                "cog": sanitize_cognates(e["en"], src_e.get("cognates") or [])[:5],
+                            }
+                            if src_e.get("primary_root"):
+                                e_etym["root"] = str(src_e["primary_root"]).strip().lower()
+                            if src_e.get("root_meaning"):
+                                e_etym["rmean"] = str(src_e["root_meaning"]).strip()
+
+                        e_zh_clip = None
+                        if isinstance(e.get("zhClip"), dict):
+                            zc_obj = e["zhClip"]
+                            if zc_obj.get("u"):
+                                e_zh_clip = dict(zc_obj)
+                            else:
+                                fallback_u = (
+                                    global_word_zh_clips.get(key, {}).get("u")
+                                    or f"{base_url}/{'zh_breakdown.webm' if zc_obj.get('tab') == 'zh_breakdown' else 'vocab_breakdown.webm'}"
+                                )
+                                e_zh_clip = {
+                                    "d": doc["id"],
+                                    "lbl": ch_lbl,
+                                    "u": fallback_u,
+                                    "s": zc_obj["s"],
+                                    "e": zc_obj["e"],
+                                    "kind": zc_obj.get("kind", "word"),
+                                }
+                                if zc_obj.get("root"):
+                                    e_zh_clip["root"] = zc_obj["root"]
+
                         if key not in merged:
                             merged[key] = {
                                 "w": e["en"].strip(),
@@ -432,6 +646,8 @@ def main() -> None:
                                 "docs": [doc["id"]],
                                 "priors": Counter([prior]),
                                 "col": cols_map.get(key, ""),
+                                "etym": e_etym,
+                                "zhClip": e_zh_clip,
                             }
                         else:
                             cur = merged[key]
@@ -449,21 +665,139 @@ def main() -> None:
                                 cur["pos"] = e["pos"]
                             if not cur["col"] and key in cols_map:
                                 cur["col"] = cols_map[key]
+                            if not cur.get("etym") and e_etym:
+                                cur["etym"] = e_etym
+                            if not cur.get("zhClip") and e_zh_clip:
+                                cur["zhClip"] = e_zh_clip
                             if cefr_rank.get(lvl, 0) > cefr_rank.get(cur["cefr"], 0) and tier == "level":
                                 cur["cefr"] = lvl
 
-    # Invert clip index by lowercase word token for fast exact matching
-    token_clip_map: dict[str, dict] = {}
-    for did, (_prior, clips) in all_clips_by_doc.items():
+    # Invert clip index by lowercase word token (and hyphenated sub-tokens) for fast exact matching
+    token_clip_map: dict[str, tuple[float, dict]] = {}
+    all_clips_ranked: list[dict] = []
+    for _did, (_prior, clips) in all_clips_by_doc.items():
         for cl in clips:
+            all_clips_ranked.append(cl)
             en_low = cl["en"].lower()
             words = set(re.findall(r"[a-z]+(?:['’-][a-z]+)*", en_low))
             for tok in words:
-                prev = token_clip_map.get(tok)
-                if prev is None or cl["priority"] > prev["priority"]:
-                    token_clip_map[tok] = cl
+                tok_norm = tok.replace("’", "'")
+                for cand_tok, eff_prio in [(tok_norm, float(cl["priority"]))] + (
+                    [(part, cl["priority"] - 0.5) for part in tok_norm.split("-") if len(part) >= 3]
+                    if "-" in tok_norm
+                    else []
+                ):
+                    prev = token_clip_map.get(cand_tok)
+                    if prev is None or eff_prio > prev[0]:
+                        token_clip_map[cand_tok] = (eff_prio, cl)
+
+    all_clips_ranked.sort(key=lambda c: -c["priority"])
+    irreg_first_stems = {
+        "freeze": "(?:freeze|freezes|freezing|froze|frozen)",
+        "break": "(?:break|breaks|breaking|broke|broken)",
+        "speak": "(?:speak|speaks|speaking|spoke|spoken)",
+        "write": "(?:write|writes|writing|wrote|written)",
+        "take": "(?:take|takes|taking|took|taken)",
+        "give": "(?:give|gives|giving|gave|given)",
+        "hold": "(?:hold|holds|holding|held)",
+        "keep": "(?:keep|keeps|keeping|kept)",
+        "draw": "(?:draw|draws|drawing|drew|drawn)",
+        "fall": "(?:fall|falls|falling|fell|fallen)",
+        "run": "(?:run|runs|running|ran)",
+    }
+
+    def _part_pat(raw_part: str, is_first: bool = False) -> str:
+        low_p = raw_part.lower()
+        if low_p == "256":
+            return r"(?:256|two[\s-]+fifty[\s-]+six)"
+        if low_p in ("a", "an", "the") and not is_first:
+            return r"(?:a|an|the)"
+        if raw_part.isupper() and 2 <= len(raw_part) <= 4 and raw_part.isalpha():
+            spelled = r"[\s-]*".join(re.escape(ch.lower()) for ch in raw_part)
+            return rf"(?:{re.escape(low_p)}|{spelled})"
+        if is_first:
+            if low_p in irreg_first_stems:
+                return irreg_first_stems[low_p]
+            stem0 = low_p[:-1] if len(low_p) >= 4 and low_p.endswith("e") else low_p
+            return rf"{re.escape(stem0)}[a-z]*"
+        return re.escape(low_p)
+
+    def _compile_phrase_pats(phrase_forms: list[str], orig_word: str) -> tuple[list[str], list[re.Pattern], list[re.Pattern]]:
+        lit_variants = []
+        seen_lit = set()
+        for pf in phrase_forms:
+            for v in (pf, pf.replace("-", " "), pf.replace(" ", "-")):
+                v = re.sub(r"\s+", " ", v).strip()
+                if v and v not in seen_lit:
+                    seen_lit.add(v)
+                    lit_variants.append(v)
+        flex_pats = []
+        loose_pats = []
+        orig_parts_hint = re.split(r"[\s-]+", orig_word.strip())
+        for pf in phrase_forms:
+            parts = re.split(r"[\s-]+", pf.strip())
+            if len(parts) >= 2 and all(parts):
+                p0 = parts[0]
+                if p0 in irreg_first_stems:
+                    first_re = irreg_first_stems[p0]
+                else:
+                    stem0 = p0[:-1] if len(p0) >= 4 and p0.endswith("e") else p0
+                    first_re = rf"{re.escape(stem0)}[a-z]*"
+                rest_re = r"[\s-]+".join(re.escape(x) for x in parts[1:])
+                flex_pats.append(re.compile(rf"\b{first_re}[\s-]+{rest_re}\b"))
+
+                # Loose pass: allow spelled acronyms (ATA -> A-T-A, SHA-256 -> S-H-A two-fifty-six),
+                # article substitution (a/the), and up to 2 intervening words after verb/head
+                l_parts = []
+                for idx, lp in enumerate(parts):
+                    hint = orig_parts_hint[idx] if idx < len(orig_parts_hint) and orig_parts_hint[idx].lower() == lp else lp
+                    l_parts.append(_part_pat(hint, is_first=(idx == 0)))
+                gap0 = r"[\s-]+(?:[a-z]+[\s-]+){0,2}"
+                tail = r"[\s-]+".join(l_parts[1:])
+                loose_pats.append(re.compile(rf"\b{l_parts[0]}{gap0}{tail}\b"))
+        return lit_variants, flex_pats, loose_pats
+
+    def find_phrase_clip(phrase_forms: list[str], member_docs: list[str], orig_word: str) -> tuple[float, dict] | None:
+        if not phrase_forms:
+            return None
+        lit_variants, flex_pats, loose_pats = _compile_phrase_pats(phrase_forms, orig_word)
+        member_clips = []
+        for did in member_docs:
+            member_clips.extend(all_clips_by_doc.get(did, ("", []))[1])
+        member_clips.sort(key=lambda c: -c["priority"])
+
+        for pool in (member_clips, all_clips_ranked):
+            # Pass 1: exact literal substring in pool (already sorted by priority desc)
+            for cl in pool:
+                en_low = cl["en"].lower()
+                if any(lv in en_low for lv in lit_variants):
+                    return (float(cl["priority"]), cl)
+            # Pass 2: flexible inflection/hyphen regex
+            for cl in pool:
+                en_low = cl["en"].lower()
+                if any(pat.search(en_low) for pat in flex_pats):
+                    return (cl["priority"] - 0.25, cl)
+            # Pass 3: spoken acronym / article swap / 1-2 intervening words
+            for cl in pool:
+                en_low = cl["en"].lower()
+                if any(pat.search(en_low) for pat in loose_pats):
+                    return (cl["priority"] - 0.5, cl)
+        return None
 
     # Build final entries + compute theme counts (count every assigned theme so badge matches filter hit count!)
+    deep_keys: set[str] = set()
+    if COMPACT_CARDS_JSON.is_file():
+        try:
+            deep_keys = set(json.loads(COMPACT_CARDS_JSON.read_text(encoding="utf-8")).keys())
+        except Exception:
+            deep_keys = set()
+    if not deep_keys and (OUT_ROOT / "data" / "word_cards").is_dir():
+        for sp in (OUT_ROOT / "data" / "word_cards").glob("*.json"):
+            try:
+                deep_keys.update(json.loads(sp.read_text(encoding="utf-8")).keys())
+            except Exception:
+                pass
+
     theme_cache: dict[str, list[str]] = {}
     if THEME_CACHE_PATH.is_file():
         try:
@@ -480,22 +814,21 @@ def main() -> None:
         is_phrase = 1 if (" " in item["w"] or "-" in item["w"]) else 0
         th_list = classify_themes(item["w"], item["zh"], item["col"], item["ss"], item["priors"], theme_cache)
 
-        # Find best audio clip
+        # Find best audio clip across phrase forms and single-word forms
+        best_prio = -1.0
         best_clip = None
-        if " " in key:
-            # Exact phrase substring search inside member docs first
-            for did in item["docs"][:4]:
-                for cl in all_clips_by_doc.get(did, ("", []))[1]:
-                    if key in cl["en"].lower():
-                        best_clip = cl
-                        break
-                if best_clip:
-                    break
-        else:
-            for form in item["forms"]:
-                cand = token_clip_map.get(form)
-                if cand and (best_clip is None or cand["priority"] > best_clip["priority"]):
-                    best_clip = cand
+        phrase_forms = [f for f in item["forms"] if " " in f or "-" in f]
+        single_forms = [f for f in item["forms"] if " " not in f and "-" not in f]
+
+        if phrase_forms:
+            ph_hit = find_phrase_clip(phrase_forms, item["docs"], item["w"])
+            if ph_hit and ph_hit[0] > best_prio:
+                best_prio, best_clip = ph_hit
+
+        for form in single_forms:
+            cand = token_clip_map.get(form)
+            if cand and cand[0] > best_prio:
+                best_prio, best_clip = cand
 
         for tid in th_list:
             theme_total[tid] += 1
@@ -515,6 +848,30 @@ def main() -> None:
         }
         if item["col"]:
             rec["col"] = item["col"]
+        et = item.get("etym")
+        if key in global_etym:
+            ge = global_etym[key]
+            et = {
+                "brk": str(ge.get("root_breakdown") or "").strip(),
+                "note": str(ge.get("etymology_zh") or "").strip(),
+                "cog": sanitize_cognates(item["w"], ge.get("cognates") or [])[:5],
+            }
+            if ge.get("primary_root"):
+                et["root"] = str(ge["primary_root"]).strip().lower()
+            if ge.get("root_meaning"):
+                et["rmean"] = str(ge["root_meaning"]).strip()
+        elif et and et.get("cog"):
+            et = {**et, "cog": sanitize_cognates(item["w"], et["cog"])[:5]}
+        if et and (et.get("brk") or et.get("note")):
+            rec["etym"] = et
+        if word_key(item["w"]) in deep_keys:
+            rec["hasDeep"] = 1
+            rec["deepAudio"] = word_audio_rel_path(item["w"])
+        zc = global_word_zh_clips.get(key) or item.get("zhClip")
+        if not zc and et and et.get("root") and et["root"] not in {"native-en", "proper-noun", "onomatopoeia"}:
+            zc = global_root_zh_clips.get(et["root"])
+        if zc:
+            rec["zhClip"] = zc
         if best_clip:
             clip_hits += 1
             cen = best_clip["en"]
@@ -525,7 +882,8 @@ def main() -> None:
                 pick_idx = 0
                 for si, es in enumerate(en_sents):
                     es_low = es.lower()
-                    if any(f in es_low for f in item["forms"]):
+                    es_norm = es_low.replace("-", " ")
+                    if any(f in es_low or f.replace("-", " ") in es_norm for f in item["forms"]):
                         pick_idx = si
                         break
                 cen = en_sents[pick_idx] if en_sents else cen[:220]
@@ -567,6 +925,7 @@ def main() -> None:
         "totalEntries": len(entries_out),
         "coreEntries": sum(1 for r in entries_out if r["tier"] in ("core", "inline")),
         "clipEntries": clip_hits,
+        "deepEntries": sum(1 for r in entries_out if r.get("hasDeep")),
         "themes": themes_meta,
         "entries": entries_out,
     }
@@ -584,6 +943,7 @@ def main() -> None:
         "totalEntries": payload["totalEntries"],
         "coreEntries": payload["coreEntries"],
         "clipEntries": clip_hits,
+        "deepEntries": payload["deepEntries"],
         "themes": themes_meta,
     }
     (lex_dir / "index.json").write_text(
@@ -603,7 +963,11 @@ def main() -> None:
             encoding="utf-8",
         )
     print(f"[lexicon] Wrote split files to {lex_dir} (index + core + {len(themes_meta)} themes)")
-    print(f"[lexicon] Total={payload['totalEntries']} | Core+Inline={payload['coreEntries']} | WithAudioClip={clip_hits} ({clip_hits/max(1,len(entries_out))*100:.1f}%)")
+    etym_hits = sum(1 for r in entries_out if r.get("etym"))
+    zh_clip_hits = sum(1 for r in entries_out if r.get("zhClip"))
+    unique_roots = {r["etym"]["root"] for r in entries_out if r.get("etym", {}).get("root") not in {None, "", "native-en", "proper-noun", "onomatopoeia"}}
+    covered_roots = {r["zhClip"]["root"] for r in entries_out if r.get("zhClip", {}).get("root")} | {r["etym"]["root"] for r in entries_out if r.get("zhClip", {}).get("kind") == "word" and r.get("etym", {}).get("root") not in {None, "", "native-en", "proper-noun", "onomatopoeia"}}
+    print(f"[lexicon] Total={payload['totalEntries']} | Core+Inline={payload['coreEntries']} | WithAudioClip={clip_hits} | WithEtymology={etym_hits}/{len(entries_out)} | WithZhClip={zh_clip_hits}/{len(entries_out)} | RootsCovered={len(covered_roots)}/{len(unique_roots)}")
     for t in themes_meta:
         print(f"  {t['icon']} {t['id']:10s} {t['label_zh']:16s}: core={t['coreCount']:4d} | total={t['totalCount']:4d}")
 

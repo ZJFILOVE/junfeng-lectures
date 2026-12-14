@@ -26,6 +26,7 @@ MIME_MAP = {
     ".jpeg": "image/jpeg",
     ".md": "text/markdown; charset=utf-8",
     ".mp3": "audio/mpeg",
+    ".webm": "audio/webm",
     ".pdf": "application/pdf",
     ".json": "application/json; charset=utf-8",
 }
@@ -111,7 +112,7 @@ def main():
             if sub == "assets"
             else (
                 "public, max-age=86400"
-                if sub in ("audio", "pdfs") and ext in (".mp3", ".pdf")
+                if sub in ("audio", "pdfs") and ext in (".mp3", ".webm", ".pdf")
                 else "public, max-age=3600"
             )
         )

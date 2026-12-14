@@ -53,7 +53,15 @@ if [ "$SKIP_BUILD" -eq 0 ]; then
   if [ "$ALLOW_PARTIAL" -eq 1 ]; then
     BUILD_ARGS+=(--allow-partial)
   fi
-  uv run --with pillow python3 "$ROOT_DIR/scripts/build_site.py" "${BUILD_ARGS[@]}"
+  if python3 -c "import PIL" 2>/dev/null; then
+    python3 "$ROOT_DIR/scripts/build_site.py" "${BUILD_ARGS[@]}"
+  else
+    uv run --with pillow python3 "$ROOT_DIR/scripts/build_site.py" "${BUILD_ARGS[@]}"
+  fi
+  echo "==> 1.1. Building English per-chapter vocabulary highlights..."
+  python3 "$ROOT_DIR/scripts/build_vocab_highlights.py"
+  echo "==> 1.2. Building 12-theme interactive vocabulary lexicon..."
+  python3 "$ROOT_DIR/scripts/build_thematic_lexicon.py"
 else
   echo "==> 1. Skipping build_site.py (--skip-build)"
 fi
@@ -70,7 +78,7 @@ patterns = (
     "*.js", "*.css", "*.html", "manifest.json", "sitemap.xml",
     "modules/*.js", "vendor/*.js", "vendor/*.css",
     "data/*.json", "data/vocab/*.json", "data/catalog/*/*.json",
-    "data/lexicon/*.json", "data/scenes/*.json",
+    "data/lexicon/*.json", "data/scenes/*.json", "data/word_cards/*.json",
     "content/**/*.md", "content-tikz/**/*.md",
     "assets/**/*.svg", "audio/**/audio_manifest.json",
 )
@@ -135,7 +143,7 @@ if command -v rsync >/dev/null 2>&1; then
 
   echo "==> 3. Incrementally syncing audio/ and pdfs/ to ${VPS_REMOTE_BASE}/media/..."
   if [ -d "$ROOT_DIR/site/audio" ]; then
-    rsync -avz --delete -e "$RSYNC_RSH" "$ROOT_DIR/site/audio/" "${VPS_USER}@${VPS_HOST}:$VPS_REMOTE_BASE/media/audio/"
+    rsync -avz --delete-during -e "$RSYNC_RSH" "$ROOT_DIR/site/audio/" "${VPS_USER}@${VPS_HOST}:$VPS_REMOTE_BASE/media/audio/"
   fi
   if [ -d "$ROOT_DIR/site/pdfs" ]; then
     rsync -avz --delete -e "$RSYNC_RSH" "$ROOT_DIR/site/pdfs/" "${VPS_USER}@${VPS_HOST}:$VPS_REMOTE_BASE/media/pdfs/"
@@ -172,8 +180,8 @@ else
   ln -sfn "$REL_DIR" "$BASE/current"
 fi
 
-# Retain newest 3 release directories
-ls -1dt "$BASE"/releases/* 2>/dev/null | tail -n +4 | xargs -r rm -rf
+# Retain newest 2 release directories
+ls -1dt "$BASE"/releases/* 2>/dev/null | tail -n +3 | xargs -r rm -rf
 du -sh "$BASE/current/lectures" "$BASE/media/audio" "$BASE/media/pdfs" 2>/dev/null || true
 EOS
 

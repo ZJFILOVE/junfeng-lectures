@@ -28,9 +28,9 @@
   --eng-green: var(--amber);
   --eng-green-soft: var(--amber-soft);
   --stage-shadow: none;
-  --vinyl-rim: #26211b;
-  --vinyl-groove: rgba(246, 243, 235, 0.10);
-  --vinyl-sheen: rgba(245, 165, 36, 0.18);
+  --vinyl-rim: #1d1d1f;
+  --vinyl-groove: rgba(251, 251, 253, 0.14);
+  --vinyl-sheen: rgba(217, 119, 6, 0.14);
   --vocab-hl: var(--amber);
   --vocab-hl-bg: var(--amber-soft);
   --vocab-hl-ring: var(--amber-dim);
@@ -295,14 +295,14 @@ button.eng-audio-chip:hover {
   font-weight: 600;
 }
 .eng-badge.teal {
-  border-color: var(--eng-teal);
-  background: var(--eng-teal-soft);
-  color: var(--eng-teal);
+  border-color: var(--line);
+  background: var(--surface2);
+  color: var(--ink-soft);
 }
 .eng-badge.green {
-  border-color: var(--eng-green);
-  background: var(--eng-green-soft);
-  color: var(--eng-green);
+  border-color: var(--line);
+  background: var(--surface2);
+  color: var(--ink-soft);
 }
 .eng-stage-head h2 {
   font-family: var(--mono);
@@ -339,14 +339,14 @@ button.eng-audio-chip:hover {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  padding: 16px 20px;
+  padding: 20px 24px;
   border: 1px solid var(--line);
   border-radius: var(--r-md);
-  background: rgba(21, 19, 15, 0.88);
+  background: var(--surface);
   transition: border-color 160ms ease, background-color 160ms ease, transform 160ms ease;
 }
 :root[data-theme='light'] .eng-ch-card {
-  background: rgba(238, 233, 221, 0.88);
+  background: var(--surface);
 }
 .eng-ch-card:hover {
   border-color: var(--amber);
@@ -380,7 +380,7 @@ button.eng-audio-chip:hover {
 .eng-ch-title-en {
   font-family: var(--mono);
   font-size: 14px;
-  color: var(--sand);
+  color: var(--ink-soft);
   margin-top: 4px;
   line-height: 1.45;
 }
@@ -1121,8 +1121,8 @@ button.eng-audio-chip:hover {
   width: 13px;
   height: 13px;
   border-radius: 12px;
-  background: var(--ink);
-  border: 2px solid var(--amber);
+  background: var(--amber);
+  border: 2px solid var(--surface);
   transform: translate(-50%, -50%);
   pointer-events: none;
   box-shadow: none;
@@ -1746,9 +1746,9 @@ button.eng-audio-chip:hover {
   bottom: 0;
   z-index: 140;
   height: 88px;
-  background: var(--bg-bar);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  background: var(--surface);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   border-top: 1px solid var(--line);
   box-shadow: none;
   display: grid;
@@ -2170,13 +2170,13 @@ button.eng-audio-chip:hover {
   padding: 4px 12px;
   border: 1px solid var(--line);
   border-radius: 20px;
-  background: rgba(16, 14, 11, 0.88);
+  background: var(--surface);
   font-family: var(--mono);
   font-size: 14px;
-  color: var(--sand);
+  color: var(--ink);
 }
 :root[data-theme='light'] .avg-location-tag {
-  background: rgba(246, 243, 235, 0.94);
+  background: var(--surface);
 }
 .avg-location-dot {
   width: 6px;
@@ -2250,7 +2250,7 @@ button.eng-audio-chip:hover {
   gap: 4px;
   padding: 4px 8px;
   border-radius: 20px;
-  background: rgba(16, 14, 11, 0.82);
+  background: var(--surface);
   border: 1px solid var(--amber);
   color: var(--amber);
   font-family: var(--mono);
@@ -2259,7 +2259,7 @@ button.eng-audio-chip:hover {
   letter-spacing: 0.05em;
 }
 :root[data-theme='light'] .avg-char-speaking-pill {
-  background: rgba(246, 243, 235, 0.94);
+  background: var(--surface);
 }
 .avg-char-card.is-speaking .avg-char-speaking-pill {
   display: inline-flex;
@@ -2311,7 +2311,7 @@ button.eng-audio-chip:hover {
   padding: 16px 20px 16px;
   border: 1.5px solid var(--amber-dim);
   border-radius: 16px;
-  background: rgba(16, 14, 11, 0.94);
+  background: var(--surface);
   box-shadow: none;
   min-height: 140px;
   display: flex;
@@ -2326,7 +2326,7 @@ button.eng-audio-chip:hover {
   box-shadow: none;
 }
 :root[data-theme='light'] .avg-dialog-box {
-  background: rgba(246, 243, 235, 0.96);
+  background: var(--surface);
   box-shadow: none;
 }
 .avg-dialog-head {
@@ -3038,20 +3038,23 @@ button.eng-audio-chip:hover {
 
 .cinema-stage-wrap {
   position: relative;
+  display: flex;
+  flex-direction: column;
 }
 .cinema-stage-wrap > .avg-scene-bar {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
+  position: static;
+  order: -1;
+  background: var(--surface2);
+  border-bottom: 1px solid var(--line);
+  padding: 10px 16px;
   z-index: 3;
   cursor: default;
 }
 .cinema-stage-wrap > .cinema-hud-bottom {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
+  position: static;
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+  padding: 14px 18px;
   z-index: 3;
 }
 
@@ -3064,11 +3067,11 @@ button.eng-audio-chip:hover {
   overflow: hidden;
   isolation: isolate;
   contain: paint;
-  background: #0c0a09;
+  background: var(--surface2);
   border-bottom: 1px solid var(--line);
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
+  justify-content: flex-end;
   cursor: zoom-in;
 }
 
@@ -3216,14 +3219,14 @@ button.eng-audio-chip:hover {
 
 .cinema-caption-act {
   font-family: var(--mono);
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 700;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.04em;
   color: var(--amber);
-  background: rgba(14, 12, 10, 0.72);
-  border: 1px solid rgba(245, 174, 72, 0.38);
+  background: var(--amber-soft);
+  border: 1px solid var(--amber-dim);
   border-radius: 20px;
-  padding: 4px 8px;
+  padding: 4px 10px;
   flex-shrink: 0;
 }
 
@@ -3231,7 +3234,7 @@ button.eng-audio-chip:hover {
   font-family: var(--serif);
   font-size: 14px;
   line-height: 1.45;
-  color: rgba(248, 245, 238, 0.96);
+  color: var(--ink);
 }
 
 .cinema-hud-controls {
@@ -3259,26 +3262,27 @@ button.eng-audio-chip:hover {
   gap: 8px;
   padding: 4px 12px;
   border-radius: 20px;
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  background: rgba(14, 12, 10, 0.84);
-  color: rgba(242, 238, 230, 0.88);
+  border: 1px solid var(--line);
+  background: var(--surface2);
+  color: var(--ink-soft);
   font-family: var(--mono);
-  font-size: 14px;
+  font-size: 13px;
   cursor: pointer;
   transition: border-color 180ms ease, color 180ms ease, background 180ms ease, transform 180ms ease;
 }
 :root[data-theme='light'] .cinema-beat-dot {
-  background: rgba(14, 12, 10, 0.84);
-  color: rgba(242, 238, 230, 0.9);
+  background: var(--surface2);
+  color: var(--ink-soft);
 }
 .cinema-beat-dot:hover {
   border-color: var(--amber);
-  color: #fff;
+  color: var(--ink-strong);
 }
 .cinema-beat-dot.is-active {
-  border-color: var(--amber);
-  background: rgba(245, 174, 72, 0.24);
-  color: #fff5df;
+  border-color: var(--amber-dim);
+  background: var(--amber-soft);
+  color: var(--amber);
+  font-weight: 600;
 }
 .cinema-beat-pip {
   width: 6px;
@@ -3293,20 +3297,20 @@ button.eng-audio-chip:hover {
 }
 
 .cinema-zoom-btn {
-  background: rgba(14, 12, 10, 0.84);
-  border: 1px solid rgba(255, 255, 255, 0.24);
-  color: #f6f1e7;
+  background: var(--surface2);
+  border: 1px solid var(--line);
+  color: var(--ink);
   border-radius: 20px;
   padding: 4px 12px;
-  font-size: 14px;
+  font-size: 13px;
   font-family: var(--mono);
   cursor: pointer;
   transition: border-color 180ms ease, color 180ms ease, background 180ms ease;
 }
 .cinema-zoom-btn:hover {
   border-color: var(--amber);
-  color: #fff;
-  background: rgba(245, 174, 72, 0.2);
+  color: var(--amber);
+  background: var(--amber-soft);
 }
 
 /* Compact Horizontal Cast Strip below Cinema Viewport */
@@ -3323,7 +3327,7 @@ button.eng-audio-chip:hover {
 .avg-scene.has-cinema .avg-char-card {
   width: auto;
   min-width: 0;
-  max-width: 230px;
+  max-width: 300px;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -3387,15 +3391,18 @@ button.eng-audio-chip:hover {
   position: fixed;
   inset: 0;
   z-index: 9999;
-  background: rgba(8, 7, 6, 0.92);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  background: rgba(11, 11, 12, 0.94);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   padding: 20px;
   gap: 16px;
+}
+:root[data-theme='light'] .cinema-lightbox {
+  background: rgba(251, 251, 253, 0.96);
 }
 .cinema-lightbox-stage {
   display: flex;
@@ -3412,7 +3419,7 @@ button.eng-audio-chip:hover {
   height: auto;
   border-radius: 12px;
   box-shadow: none;
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  border: 1px solid var(--line);
 }
 .cinema-lightbox-meta {
   width: min(1100px, 94vw);
@@ -3421,7 +3428,7 @@ button.eng-audio-chip:hover {
   justify-content: space-between;
   gap: 16px;
   flex-wrap: wrap;
-  color: #f4efe6;
+  color: var(--ink);
 }
 .cinema-lightbox-caption {
   display: flex;
@@ -3434,7 +3441,7 @@ button.eng-audio-chip:hover {
   font-family: var(--mono);
   font-size: 14px;
   color: var(--amber);
-  border: 1px solid rgba(245, 174, 72, 0.45);
+  border: 1px solid var(--amber-dim);
   border-radius: 20px;
   padding: 4px 8px;
 }
@@ -3442,13 +3449,13 @@ button.eng-audio-chip:hover {
   font-family: var(--mono);
   font-size: 14px;
   font-weight: 700;
-  color: #f8e3bc;
+  color: var(--ink-strong);
 }
 .cinema-lightbox-text {
   font-family: var(--serif);
   font-size: 14px;
   line-height: 1.5;
-  color: rgba(248, 245, 238, 0.92);
+  color: var(--ink);
 }
 .cinema-lightbox-actions {
   display: flex;
@@ -3458,20 +3465,20 @@ button.eng-audio-chip:hover {
 .cinema-lightbox-btn {
   padding: 8px 16px;
   border-radius: 20px;
-  border: 1px solid rgba(255, 255, 255, 0.24);
-  background: rgba(255, 255, 255, 0.08);
-  color: #f6f1e7;
+  border: 1px solid var(--line);
+  background: var(--surface2);
+  color: var(--ink-strong);
   font-family: var(--mono);
   font-size: 14px;
   cursor: pointer;
 }
 .cinema-lightbox-btn:hover {
   border-color: var(--amber);
-  background: rgba(245, 174, 72, 0.2);
+  background: var(--amber-soft);
 }
 .cinema-lightbox-btn.is-close {
-  border-color: rgba(245, 174, 72, 0.55);
-  color: #ffe3ad;
+  border-color: var(--amber-dim);
+  color: var(--amber);
 }
 
 @media (max-width: 760px) {
@@ -3627,7 +3634,7 @@ button.eng-audio-chip:hover {
   padding: 12px 20px;
   border-radius: 12px;
   border: 1px solid var(--amber);
-  background: rgba(16, 14, 11, 0.92);
+  background: var(--surface);
   text-align: center;
   pointer-events: none;
   opacity: 0;
@@ -3635,7 +3642,7 @@ button.eng-audio-chip:hover {
   box-shadow: none;
 }
 :root[data-theme='light'] .cinema-act-card {
-  background: rgba(250, 247, 240, 0.94);
+  background: var(--surface);
 }
 .cinema-act-card.is-visible {
   opacity: 1;
@@ -3806,12 +3813,12 @@ button.eng-audio-chip:hover {
   filter: none;
 }
 .uni-node-pill {
-  fill: rgba(16, 14, 11, 0.86);
+  fill: var(--surface);
   stroke: var(--line);
   stroke-width: 0.8;
 }
 :root[data-theme='light'] .uni-node-pill {
-  fill: rgba(248, 245, 238, 0.94);
+  fill: var(--surface);
 }
 .uni-node-label {
   font-family: var(--mono);
@@ -5000,8 +5007,8 @@ body.wc-modal-open {
   position: fixed;
   inset: 0;
   z-index: 10050;
-  background: rgba(8, 10, 14, 0.72);
-  backdrop-filter: blur(5px);
+  background: rgba(0, 0, 0, 0.42);
+  backdrop-filter: none;
   display: flex;
   justify-content: flex-end;
   align-items: stretch;

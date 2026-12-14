@@ -3,8 +3,8 @@
   let reduced = reducedMql.matches;
   reducedMql.addEventListener?.('change', e => { reduced = e.matches; });
 
-  // 0. Curated NASA & National Geographic Ambient Backdrop Rotator
-  const BACKDROPS = [
+  // 0. Independent Curated Dark (NASA/NatGeo) & Light (Wikimedia/Unsplash) Ambient Backdrops
+  const DARK_BACKDROPS = [
     {
       src: '/img/backdrops/nasa-carina-cliffs.webp',
       label: 'NASA · 船底座星云宇宙悬崖',
@@ -127,6 +127,133 @@
     },
   ];
 
+  const LIGHT_BACKDROPS = [
+    {
+      src: '/img/backdrops-light/light-01-bottomless-blue-pool-54453584411.webp',
+      label: 'Wikimedia · 晶莹冰原纯净蓝池',
+      kind: 'earth',
+      href: 'https://commons.wikimedia.org/wiki/File:Bottomless_Blue_Pool_(54453584411).jpg',
+    },
+    {
+      src: '/img/backdrops-light/light-02-frozen-lake-shinko-la-lahaul-jun24-a7cr-.webp',
+      label: 'Wikimedia · 拉胡尔冰湖雪峰留白',
+      kind: 'earth',
+      href: 'https://commons.wikimedia.org/wiki/File:Frozen_Lake_Shinko_La_Lahaul_Jun24_A7CR_00315.jpg',
+    },
+    {
+      src: '/img/backdrops-light/light-03-borkum-hauptstrand-2020-2691-bw.webp',
+      label: 'Wikimedia · 北海博尔库姆静谧海岸',
+      kind: 'earth',
+      href: 'https://commons.wikimedia.org/wiki/File:Borkum,_Hauptstrand_--_2020_--_2691_(bw).jpg',
+    },
+    {
+      src: '/img/backdrops-light/light-04-daylight-coastline.webp',
+      label: 'Unsplash · 日光白沙浅海海岸线',
+      kind: 'earth',
+      href: 'https://unsplash.com/photos/KMn4VEeEPR8',
+    },
+    {
+      src: '/img/backdrops-light/light-05-cavalos-nas-dunas-de-jericoacora-edited.webp',
+      label: 'Wikimedia · 巴西杰里科科拉沙海晨光',
+      kind: 'earth',
+      href: 'https://commons.wikimedia.org/wiki/File:Cavalos_nas_dunas_de_Jericoacora_(edited).jpg',
+    },
+    {
+      src: '/img/backdrops-light/light-06-d-lmen-kirchspiel-bauerschaft-b-rnste-20.webp',
+      label: 'Wikimedia · 冬日雪原林间素描小径',
+      kind: 'earth',
+      href: 'https://commons.wikimedia.org/wiki/File:D%C3%BClmen,_Kirchspiel,_Bauerschaft_B%C3%B6rnste_--_2021_--_4406_(bw).jpg',
+    },
+    {
+      src: '/img/backdrops-light/light-07-d-lmen-hausd-lmen-distel-2021-5079.webp',
+      label: 'Wikimedia · 晴雪冰晶微距散景',
+      kind: 'earth',
+      href: 'https://commons.wikimedia.org/wiki/File:D%C3%BClmen,_Hausd%C3%BClmen,_Distel_--_2021_--_5079.jpg',
+    },
+    {
+      src: '/img/backdrops-light/light-08-careening-of-a-pirogue-on-a-sandy-beach-.webp',
+      label: 'Wikimedia · 湄公河晨雾静水浅滩',
+      kind: 'earth',
+      href: 'https://commons.wikimedia.org/wiki/File:Careening_of_a_pirogue_on_a_sandy_beach_of_a_tiny_island_in_the_Mekong_near_Don_Det_in_Laos.jpg',
+    },
+    {
+      src: '/img/backdrops-light/light-09-bergtocht-van-gimillan-1805m-naar-colle-.webp',
+      label: 'Wikimedia · 阿尔卑斯高空云海群峰',
+      kind: 'earth',
+      href: 'https://commons.wikimedia.org/wiki/File:Bergtocht_van_Gimillan_(1805m.)_naar_Colle_Tsa_S%C3%A8tse_in_Cogne_Valley_(Itali%C3%AB)._Zicht_op_de_omringende_alpentoppen_van_Gran_Paradiso_09.jpg',
+    },
+    {
+      src: '/img/backdrops-light/light-10-de-zon-probeert-door-de-mist-te-breken-l.webp',
+      label: 'Wikimedia · 霜原微光破雾小径',
+      kind: 'earth',
+      href: 'https://commons.wikimedia.org/wiki/File:De_zon_probeert_door_de_mist_te_breken._Locatie,_Langweerderwielen_(Langwarder_Wielen)_en_omgeving_01.jpg',
+    },
+    {
+      src: '/img/backdrops-light/light-11-knik-glacier-teeth-55573228595.webp',
+      label: 'Wikimedia · 阿拉斯加冰川蓝冰裂隙',
+      kind: 'earth',
+      href: 'https://commons.wikimedia.org/wiki/File:Knik_Glacier_Teeth_(55573228595).jpg',
+    },
+    {
+      src: '/img/backdrops-light/light-12-20250708-teide-03.webp',
+      label: 'Wikimedia · 特德峰晴空高云天际',
+      kind: 'earth',
+      href: 'https://commons.wikimedia.org/wiki/File:20250708_Teide_03.jpg',
+    },
+    {
+      src: '/img/backdrops-light/light-13-bergtocht-van-alp-farur-1940-meter-via-s.webp',
+      label: 'Wikimedia · 瑞士山地留白雾霭',
+      kind: 'earth',
+      href: 'https://commons.wikimedia.org/wiki/File:Bergtocht_van_Alp_Farur_(1940_meter)_via_Stelli_(2383_meter)_naar_G%C3%BCrgaletsch_(2560_meter)_010.jpg',
+    },
+    {
+      src: '/img/backdrops-light/light-14-a-foggy-winter-morning.webp',
+      label: 'Wikimedia · 晨雾朝阳田野剪影',
+      kind: 'earth',
+      href: 'https://commons.wikimedia.org/wiki/File:A_foggy_winter_morning.jpg',
+    },
+    {
+      src: '/img/backdrops-light/light-15-dike-in-frontignan.webp',
+      label: 'Wikimedia · 地中海微澜静水海堤',
+      kind: 'earth',
+      href: 'https://commons.wikimedia.org/wiki/File:Dike_in_Frontignan.jpg',
+    },
+    {
+      src: '/img/backdrops-light/light-16-bright-sand-dunes.webp',
+      label: 'Unsplash · 晨雾林海极简天际',
+      kind: 'earth',
+      href: 'https://unsplash.com/photos/N_Y88TWmGwA',
+    },
+    {
+      src: '/img/backdrops-light/light-17-breil-brigels-actm-02.webp',
+      label: 'Wikimedia · 布赖尔斯高山碧湖云影',
+      kind: 'earth',
+      href: 'https://commons.wikimedia.org/wiki/File:Breil-Brigels._(actm)_02.jpg',
+    },
+    {
+      src: '/img/backdrops-light/light-18-forest-road-slavne-2017-g8.webp',
+      label: 'Wikimedia · 银装林道纯净飞雪',
+      kind: 'earth',
+      href: 'https://commons.wikimedia.org/wiki/File:Forest_road_Slavne_2017_G8.jpg',
+    },
+    {
+      src: '/img/backdrops-light/light-19-angelus-hut-in-the-winter-nelson-lakes-n.webp',
+      label: 'Wikimedia · 新西兰雪岭小屋曙光',
+      kind: 'earth',
+      href: 'https://commons.wikimedia.org/wiki/File:Angelus_Hut_in_the_winter,_Nelson_Lakes_National_Park,_New_Zealand.jpg',
+    },
+    {
+      src: '/img/backdrops-light/light-20-minimal-snow-mist.webp',
+      label: 'Unsplash · 静谧雪原极简雾凇',
+      kind: 'earth',
+      href: 'https://unsplash.com/photos/1920',
+    },
+  ];
+
+  const getThemeMode = () => (document.documentElement.dataset.theme === 'light' ? 'light' : 'dark');
+  const getBackdropList = (mode = getThemeMode()) => (mode === 'light' ? LIGHT_BACKDROPS : DARK_BACKDROPS);
+  let backdropStateApi = null;
+
   let bgRotatorMounted = false;
   function syncReaderPageFlag() {
     document.body.classList.toggle('is-reader-page', Boolean(document.querySelector('#prose, .prose')));
@@ -149,16 +276,27 @@
     scrim.className = 'fx-bg-scrim';
     stage.append(slideA, slideB, scrim);
 
-    let idx = 0;
-    try {
-      const saved = parseInt(localStorage.getItem('fx-bg-idx') || sessionStorage.getItem('fx-bg-idx') || '', 10);
-      if (!Number.isNaN(saved) && saved >= 0) idx = saved % BACKDROPS.length;
-      else idx = Math.floor(Math.random() * BACKDROPS.length);
-    } catch {}
+    const loadIdx = (mode, list) => {
+      try {
+        const key = mode === 'light' ? 'fx-bg-idx-light' : 'fx-bg-idx-dark';
+        const legacy = mode === 'dark' ? (localStorage.getItem('fx-bg-idx') || sessionStorage.getItem('fx-bg-idx')) : '';
+        const raw = localStorage.getItem(key) || sessionStorage.getItem(key) || legacy || '';
+        const saved = parseInt(raw, 10);
+        if (!Number.isNaN(saved) && saved >= 0) return saved % list.length;
+        return Math.floor(Math.random() * list.length);
+      } catch {
+        return 0;
+      }
+    };
+
+    const idxByTheme = {
+      dark: loadIdx('dark', DARK_BACKDROPS),
+      light: loadIdx('light', LIGHT_BACKDROPS),
+    };
 
     let activeSlide = slideA;
     let standbySlide = slideB;
-    let transitioning = false;
+    let stepSeq = 0;
     let timerId = 0;
     const INTERVAL_MS = 22000;
 
@@ -182,18 +320,26 @@
       tryLoad(preferRemote ? `https://zhujunfeng.top${relPath}` : relPath, true);
     });
 
-    const updateCredits = item => {
-      ambient.dataset.sceneKind = item.kind;
+    const updateCredits = (item, mode = getThemeMode()) => {
+      ambient.dataset.sceneKind = mode === 'light' ? 'earth' : item.kind;
+      ambient.dataset.backdropTheme = mode;
       document.querySelectorAll('[data-bg-credit]').forEach(a => {
         a.textContent = item.label;
         a.href = item.href;
       });
       const topBtn = document.getElementById('fx-bg-top-btn');
       if (topBtn) {
-        const tip = `切换背景影像（当前：${item.label}）`;
+        const prefix = mode === 'light' ? '切换浅色背景影像' : '切换深色背景影像';
+        const tip = `${prefix}（当前：${item.label}）`;
         topBtn.title = tip;
         topBtn.setAttribute('aria-label', tip);
       }
+    };
+
+    const advanceActive = () => {
+      const mode = getThemeMode();
+      const list = getBackdropList(mode);
+      stepTo((idxByTheme[mode] + 1) % list.length, true, true, mode);
     };
 
     // Subtle topbar icon button right before #theme-toggle across all spaces
@@ -204,7 +350,7 @@
       topBtn.id = 'fx-bg-top-btn';
       topBtn.className = 'icon-button';
       topBtn.innerHTML = '<span class="reicon-wrap" aria-hidden="true"><svg class="reicon" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><g fill="currentColor"> <path fill-rule="evenodd" clip-rule="evenodd" d="M7.5 6.75C6.25736 6.75 5.25 7.75736 5.25 9C5.25 10.2426 6.25736 11.25 7.5 11.25C8.74264 11.25 9.75 10.2426 9.75 9C9.75 7.75736 8.74264 6.75 7.5 6.75ZM6.75 9C6.75 8.58579 7.08579 8.25 7.5 8.25C7.91421 8.25 8.25 8.58579 8.25 9C8.25 9.41421 7.91421 9.75 7.5 9.75C7.08579 9.75 6.75 9.41421 6.75 9Z"/> <path fill-rule="evenodd" clip-rule="evenodd" d="M7.06739 2.75H16.9326C17.8851 2.74999 18.6456 2.74999 19.2599 2.80018C19.8899 2.85165 20.4318 2.95963 20.9295 3.21322C21.7291 3.62068 22.3793 4.27085 22.7868 5.07054C23.0404 5.56824 23.1483 6.11012 23.1998 6.74013C23.25 7.35438 23.25 8.1149 23.25 9.0673V14.9642L23.2502 14.9805C23.2501 15.9226 23.2494 16.6761 23.1978 17.2861C23.1455 17.9049 23.0371 18.4386 22.787 18.9296C22.3795 19.7293 21.7293 20.3794 20.9296 20.7869C20.4319 21.0405 19.8901 21.1485 19.26 21.1999C18.6458 21.2501 17.8853 21.2501 16.9329 21.2501H7.06755C6.11514 21.2501 5.35456 21.2501 4.74031 21.1999C4.1103 21.1485 3.56842 21.0405 3.07072 20.7869L3.03315 20.7675C2.9462 20.7221 2.86106 20.6738 2.77785 20.6228C2.1121 20.2144 1.56975 19.6292 1.21322 18.9295C0.959634 18.4318 0.85165 17.8899 0.800176 17.2599C0.749989 16.6456 0.749994 15.8851 0.75 14.9326V9.06739C0.749994 8.11495 0.749989 7.35439 0.800176 6.74013C0.85165 6.11012 0.959634 5.56824 1.21322 5.07054C1.62068 4.27085 2.27085 3.62068 3.07054 3.21322C3.56824 2.95963 4.11012 2.85165 4.74013 2.80018C5.35439 2.74999 6.11495 2.74999 7.06739 2.75ZM21.75 9.1V13.1697L17.7374 9.15709C17.054 8.47369 15.946 8.47368 15.2626 9.15707L9.49929 14.9201L8.25665 13.6772C7.57322 12.9936 6.46498 12.9935 5.78152 13.6771L2.29721 17.162L2.29519 17.1377C2.25058 16.5917 2.25 15.8925 2.25 14.9V9.1C2.25 8.10753 2.25058 7.40829 2.29519 6.86228C2.33909 6.32503 2.42184 6.00252 2.54973 5.75153C2.81338 5.23408 3.23408 4.81338 3.75153 4.54973C4.00252 4.42184 4.32503 4.33909 4.86228 4.29519C5.40829 4.25058 6.10753 4.25 7.1 4.25H16.9C17.8925 4.25 18.5917 4.25058 19.1377 4.29519C19.675 4.33909 19.9975 4.42184 20.2485 4.54973C20.7659 4.81338 21.1866 5.23408 21.4503 5.75153C21.5782 6.00252 21.6609 6.32503 21.7048 6.86228C21.7494 7.40829 21.75 8.10753 21.75 9.1ZM3.65565 19.399C3.57282 19.3526 3.49269 19.3021 3.41553 19.2477C3.20564 19.0997 3.01773 18.9231 2.85714 18.7234L6.84227 14.7377C6.93991 14.64 7.09822 14.64 7.19586 14.7377L8.96882 16.5111C9.10947 16.6518 9.30024 16.7308 9.49916 16.7308C9.69809 16.7308 9.88887 16.6518 10.0295 16.5112L16.3232 10.2178C16.4209 10.1201 16.5791 10.1201 16.6768 10.2178L21.7499 15.2908C21.749 16.0807 21.7433 16.6663 21.7048 17.1377C21.6609 17.675 21.5782 17.9975 21.4503 18.2485C21.1866 18.7659 20.7659 19.1866 20.2485 19.4503C19.9975 19.5782 19.675 19.6609 19.1377 19.7048C18.5917 19.7494 17.8925 19.75 16.9 19.75H7.1C6.10753 19.75 5.40829 19.7494 4.86228 19.7048C4.32503 19.6609 4.00252 19.5782 3.75153 19.4503C3.71919 19.4338 3.68722 19.4167 3.65565 19.399Z"/> </g></svg></span>';
-      topBtn.addEventListener('click', () => stepTo((idx + 1) % BACKDROPS.length, true));
+      topBtn.addEventListener('click', advanceActive);
       themeToggle.parentNode.insertBefore(topBtn, themeToggle);
     }
 
@@ -220,10 +366,10 @@
       const nextBtn = document.createElement('button');
       nextBtn.type = 'button';
       nextBtn.className = 'fx-bg-next-btn';
-      nextBtn.title = '切换下一幅 NASA / 国家地理背景';
+      nextBtn.title = '切换下一幅背景影像';
       nextBtn.setAttribute('aria-label', '切换下一幅背景影像');
       nextBtn.innerHTML = '<span class="reicon-wrap" aria-hidden="true"><svg class="reicon" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><g fill="currentColor"> <path fill-rule="evenodd" clip-rule="evenodd" d="M2.93077 11.2003C3.00244 6.23968 7.07619 2.25 12.0789 2.25C15.3873 2.25 18.287 3.99427 19.8934 6.60721C20.1103 6.96007 20.0001 7.42199 19.6473 7.63892C19.2944 7.85585 18.8325 7.74565 18.6156 7.39279C17.2727 5.20845 14.8484 3.75 12.0789 3.75C7.8945 3.75 4.50372 7.0777 4.431 11.1982L4.83138 10.8009C5.12542 10.5092 5.60029 10.511 5.89203 10.8051C6.18377 11.0991 6.18191 11.574 5.88787 11.8657L4.20805 13.5324C3.91565 13.8225 3.44398 13.8225 3.15157 13.5324L1.47176 11.8657C1.17772 11.574 1.17585 11.0991 1.46759 10.8051C1.75933 10.5111 2.2342 10.5092 2.52824 10.8009L2.93077 11.2003ZM19.7864 10.4666C20.0786 10.1778 20.5487 10.1778 20.8409 10.4666L22.5271 12.1333C22.8217 12.4244 22.8245 12.8993 22.5333 13.1939C22.2421 13.4885 21.7673 13.4913 21.4727 13.2001L21.0628 12.7949C20.9934 17.7604 16.9017 21.75 11.8825 21.75C8.56379 21.75 5.65381 20.007 4.0412 17.3939C3.82366 17.0414 3.93307 16.5793 4.28557 16.3618C4.63806 16.1442 5.10016 16.2536 5.31769 16.6061C6.6656 18.7903 9.09999 20.25 11.8825 20.25C16.0887 20.25 19.4922 16.9171 19.5625 12.7969L19.1546 13.2001C18.86 13.4913 18.3852 13.4885 18.094 13.1939C17.8028 12.8993 17.8056 12.4244 18.1002 12.1333L19.7864 10.4666Z"/> </g></svg></span>';
-      nextBtn.addEventListener('click', () => stepTo((idx + 1) % BACKDROPS.length, true));
+      nextBtn.addEventListener('click', advanceActive);
       wrap.appendChild(nextBtn);
     }
 
@@ -231,43 +377,48 @@
     if (footer && !footer.querySelector('.fx-bg-switcher')) {
       const wrap = document.createElement('span');
       wrap.className = 'fx-bg-switcher';
-      wrap.innerHTML = '<a data-bg-credit="1" target="_blank" rel="noopener noreferrer"></a><button type="button" class="fx-bg-next-btn" title="切换下一幅 NASA / 国家地理背景" aria-label="切换下一幅背景影像"><span class="reicon-wrap" aria-hidden="true"><svg class="reicon" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><g fill="currentColor"> <path fill-rule="evenodd" clip-rule="evenodd" d="M2.93077 11.2003C3.00244 6.23968 7.07619 2.25 12.0789 2.25C15.3873 2.25 18.287 3.99427 19.8934 6.60721C20.1103 6.96007 20.0001 7.42199 19.6473 7.63892C19.2944 7.85585 18.8325 7.74565 18.6156 7.39279C17.2727 5.20845 14.8484 3.75 12.0789 3.75C7.8945 3.75 4.50372 7.0777 4.431 11.1982L4.83138 10.8009C5.12542 10.5092 5.60029 10.511 5.89203 10.8051C6.18377 11.0991 6.18191 11.574 5.88787 11.8657L4.20805 13.5324C3.91565 13.8225 3.44398 13.8225 3.15157 13.5324L1.47176 11.8657C1.17772 11.574 1.17585 11.0991 1.46759 10.8051C1.75933 10.5111 2.2342 10.5092 2.52824 10.8009L2.93077 11.2003ZM19.7864 10.4666C20.0786 10.1778 20.5487 10.1778 20.8409 10.4666L22.5271 12.1333C22.8217 12.4244 22.8245 12.8993 22.5333 13.1939C22.2421 13.4885 21.7673 13.4913 21.4727 13.2001L21.0628 12.7949C20.9934 17.7604 16.9017 21.75 11.8825 21.75C8.56379 21.75 5.65381 20.007 4.0412 17.3939C3.82366 17.0414 3.93307 16.5793 4.28557 16.3618C4.63806 16.1442 5.10016 16.2536 5.31769 16.6061C6.6656 18.7903 9.09999 20.25 11.8825 20.25C16.0887 20.25 19.4922 16.9171 19.5625 12.7969L19.1546 13.2001C18.86 13.4913 18.3852 13.4885 18.094 13.1939C17.8028 12.8993 17.8056 12.4244 18.1002 12.1333L19.7864 10.4666Z"/> </g></svg></span></button>';
-      wrap.querySelector('button').addEventListener('click', () => stepTo((idx + 1) % BACKDROPS.length, true));
+      wrap.innerHTML = '<a data-bg-credit="1" target="_blank" rel="noopener noreferrer"></a><button type="button" class="fx-bg-next-btn" title="切换下一幅背景影像" aria-label="切换下一幅背景影像"><span class="reicon-wrap" aria-hidden="true"><svg class="reicon" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><g fill="currentColor"> <path fill-rule="evenodd" clip-rule="evenodd" d="M2.93077 11.2003C3.00244 6.23968 7.07619 2.25 12.0789 2.25C15.3873 2.25 18.287 3.99427 19.8934 6.60721C20.1103 6.96007 20.0001 7.42199 19.6473 7.63892C19.2944 7.85585 18.8325 7.74565 18.6156 7.39279C17.2727 5.20845 14.8484 3.75 12.0789 3.75C7.8945 3.75 4.50372 7.0777 4.431 11.1982L4.83138 10.8009C5.12542 10.5092 5.60029 10.511 5.89203 10.8051C6.18377 11.0991 6.18191 11.574 5.88787 11.8657L4.20805 13.5324C3.91565 13.8225 3.44398 13.8225 3.15157 13.5324L1.47176 11.8657C1.17772 11.574 1.17585 11.0991 1.46759 10.8051C1.75933 10.5111 2.2342 10.5092 2.52824 10.8009L2.93077 11.2003ZM19.7864 10.4666C20.0786 10.1778 20.5487 10.1778 20.8409 10.4666L22.5271 12.1333C22.8217 12.4244 22.8245 12.8993 22.5333 13.1939C22.2421 13.4885 21.7673 13.4913 21.4727 13.2001L21.0628 12.7949C20.9934 17.7604 16.9017 21.75 11.8825 21.75C8.56379 21.75 5.65381 20.007 4.0412 17.3939C3.82366 17.0414 3.93307 16.5793 4.28557 16.3618C4.63806 16.1442 5.10016 16.2536 5.31769 16.6061C6.6656 18.7903 9.09999 20.25 11.8825 20.25C16.0887 20.25 19.4922 16.9171 19.5625 12.7969L19.1546 13.2001C18.86 13.4913 18.3852 13.4885 18.094 13.1939C17.8028 12.8993 17.8056 12.4244 18.1002 12.1333L19.7864 10.4666Z"/> </g></svg></span></button>';
+      wrap.querySelector('button').addEventListener('click', advanceActive);
       footer.appendChild(wrap);
     }
 
-    const saveIdx = v => {
+    const saveIdx = (mode, v) => {
       try {
-        localStorage.setItem('fx-bg-idx', String(v));
-        sessionStorage.setItem('fx-bg-idx', String(v));
+        const key = mode === 'light' ? 'fx-bg-idx-light' : 'fx-bg-idx-dark';
+        localStorage.setItem(key, String(v));
+        sessionStorage.setItem(key, String(v));
+        if (mode === 'dark') localStorage.setItem('fx-bg-idx', String(v));
       } catch {}
     };
 
     const showInitial = async () => {
-      const cur = BACKDROPS[idx];
-      updateCredits(cur);
+      const mode = getThemeMode();
+      const list = getBackdropList(mode);
+      const curIdx = idxByTheme[mode];
+      const cur = list[curIdx];
+      updateCredits(cur, mode);
       const resolvedUrl = await preload(cur.src);
       if (resolvedUrl) {
         activeSlide.style.backgroundImage = `url('${resolvedUrl}')`;
         requestAnimationFrame(() => activeSlide.classList.add('is-active'));
       }
-      saveIdx(idx);
-      const nextUrl = BACKDROPS[(idx + 1) % BACKDROPS.length].src;
-      setTimeout(() => preload(nextUrl), 2500);
+      saveIdx(mode, curIdx);
+      setTimeout(() => preload(list[(curIdx + 1) % list.length].src), 2500);
     };
 
-    const stepTo = async (nextIdx, manual = false, broadcast = true) => {
-      if (transitioning) return;
-      transitioning = true;
-      const target = BACKDROPS[nextIdx];
+    const stepTo = async (nextIdx, manual = false, broadcast = true, explicitMode = null) => {
+      const mode = explicitMode || getThemeMode();
+      const list = getBackdropList(mode);
+      const normIdx = ((nextIdx % list.length) + list.length) % list.length;
+      const mySeq = ++stepSeq;
+      const target = list[normIdx];
       const resolvedUrl = await preload(target.src);
-      if (!resolvedUrl) {
-        transitioning = false;
-        return;
-      }
-      idx = nextIdx;
-      if (broadcast) saveIdx(idx);
-      updateCredits(target);
+      if (!resolvedUrl || mySeq !== stepSeq) return;
+      if (getThemeMode() !== mode) return;
+
+      idxByTheme[mode] = normIdx;
+      if (broadcast) saveIdx(mode, normIdx);
+      updateCredits(target, mode);
 
       standbySlide.classList.remove('is-active');
       standbySlide.style.transition = 'none';
@@ -277,24 +428,48 @@
       standbySlide.style.transition = '';
 
       requestAnimationFrame(() => {
+        if (mySeq !== stepSeq) return;
         standbySlide.classList.add('is-active');
         activeSlide.classList.remove('is-active');
         const prev = activeSlide;
         activeSlide = standbySlide;
         standbySlide = prev;
-        setTimeout(() => { transitioning = false; }, reduced ? 60 : 900);
       });
 
       if (manual) scheduleNext();
-      const upcoming = BACKDROPS[(idx + 1) % BACKDROPS.length].src;
+      const upcoming = list[(normIdx + 1) % list.length].src;
       setTimeout(() => preload(upcoming), 3000);
     };
 
+    let lastObservedTheme = getThemeMode();
+    if ('MutationObserver' in window) {
+      new MutationObserver(() => {
+        const nextMode = getThemeMode();
+        if (nextMode !== lastObservedTheme) {
+          lastObservedTheme = nextMode;
+          stepTo(idxByTheme[nextMode], true, false, nextMode);
+        }
+      }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    }
+
     window.addEventListener('storage', e => {
-      if (e.key === 'fx-bg-idx' && e.newValue != null) {
+      if (e.key === 'fx-bg-idx-light' && e.newValue != null) {
         const extIdx = parseInt(e.newValue, 10);
-        if (!Number.isNaN(extIdx) && extIdx >= 0 && extIdx % BACKDROPS.length !== idx) {
-          stepTo(extIdx % BACKDROPS.length, true, false);
+        if (!Number.isNaN(extIdx) && extIdx >= 0) {
+          const norm = extIdx % LIGHT_BACKDROPS.length;
+          if (norm !== idxByTheme.light) {
+            idxByTheme.light = norm;
+            if (getThemeMode() === 'light') stepTo(norm, true, false, 'light');
+          }
+        }
+      } else if ((e.key === 'fx-bg-idx-dark' || e.key === 'fx-bg-idx') && e.newValue != null) {
+        const extIdx = parseInt(e.newValue, 10);
+        if (!Number.isNaN(extIdx) && extIdx >= 0) {
+          const norm = extIdx % DARK_BACKDROPS.length;
+          if (norm !== idxByTheme.dark) {
+            idxByTheme.dark = norm;
+            if (getThemeMode() === 'dark') stepTo(norm, true, false, 'dark');
+          }
         }
       }
     });
@@ -303,8 +478,26 @@
       clearInterval(timerId);
       if (reduced) return;
       timerId = setInterval(() => {
-        if (!document.hidden) stepTo((idx + 1) % BACKDROPS.length, false);
+        if (!document.hidden) {
+          const mode = getThemeMode();
+          const list = getBackdropList(mode);
+          stepTo((idxByTheme[mode] + 1) % list.length, false, true, mode);
+        }
       }, INTERVAL_MS);
+    };
+
+    backdropStateApi = () => {
+      const mode = getThemeMode();
+      const list = getBackdropList(mode);
+      return {
+        theme: mode,
+        darkCount: DARK_BACKDROPS.length,
+        lightCount: LIGHT_BACKDROPS.length,
+        idx: idxByTheme[mode],
+        idxDark: idxByTheme.dark,
+        idxLight: idxByTheme.light,
+        src: list[idxByTheme[mode]]?.src || '',
+      };
     };
 
     showInitial();
@@ -353,6 +546,7 @@
       const w = cvs.width;
       const h = cvs.height;
       ctx.clearRect(0, 0, w, h);
+      if (getThemeMode() === 'light') return;
       for (let i = 0; i < stars.length; i++) {
         const s = stars[i];
         const twinkle = reduced ? 1 : 0.72 + 0.28 * Math.sin(tSec * s.speed + s.phase);
@@ -371,7 +565,7 @@
     if (!reduced) {
       let lastDraw = 0;
       const loop = now => {
-        if (!document.hidden && !reduced && !document.body.classList.contains('is-reader-page') && now - lastDraw >= 90) {
+        if (!document.hidden && !reduced && getThemeMode() !== 'light' && !document.body.classList.contains('is-reader-page') && now - lastDraw >= 90) {
           lastDraw = now;
           draw(now * 0.001);
         }
@@ -1474,31 +1668,38 @@
   function bindScrollHeaderTitle(headingEl) {
     const topbar = document.getElementById('topbar');
     if (!topbar || !headingEl) return () => {};
-    let titlePill = topbar.querySelector(':scope > .zjf-topbar-title');
+    const host = topbar.querySelector('.topbar-left') || topbar;
+    let titlePill = topbar.querySelector('.zjf-topbar-title');
     if (!titlePill) {
       titlePill = document.createElement('div');
       titlePill.className = 'zjf-topbar-title';
       titlePill.setAttribute('aria-hidden', 'true');
-      topbar.appendChild(titlePill);
+      host.appendChild(titlePill);
+    } else if (titlePill.parentNode !== host) {
+      host.appendChild(titlePill);
     }
     titlePill.textContent = (headingEl.textContent || '').trim();
     titlePill.classList.remove('is-shown');
+    topbar.classList.remove('has-collapsed-title');
 
     const update = () => {
       if (!headingEl.isConnected) {
         titlePill.classList.remove('is-shown');
+        topbar.classList.remove('has-collapsed-title');
         return;
       }
       const r = headingEl.getBoundingClientRect();
       const topH = topbar.getBoundingClientRect().height || 56;
       const collapsed = r.bottom <= topH + 4;
       titlePill.classList.toggle('is-shown', collapsed);
+      topbar.classList.toggle('has-collapsed-title', collapsed);
     };
     window.addEventListener('scroll', update, { passive: true });
     update();
     return () => {
       window.removeEventListener('scroll', update);
       titlePill.classList.remove('is-shown');
+      topbar.classList.remove('has-collapsed-title');
     };
   }
 
@@ -1773,6 +1974,7 @@
     refreshAllPills,
     bindGestureDrawer,
     flipGridReorder,
+    getBackdropState: () => (backdropStateApi ? backdropStateApi() : null),
   };
   window.dispatchEvent(new Event('zjf:motion-ready'));
 

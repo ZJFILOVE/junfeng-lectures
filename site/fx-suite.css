@@ -19,6 +19,9 @@
   animation: none !important;
   transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
 }
+:root[data-theme='light'] .deep-field-bg {
+  background: url('/img/backdrops-light/light-01-bottomless-blue-pool-54453584411.webp') center center / cover no-repeat !important;
+}
 .deep-field-bg.has-rotator {
   background: none !important;
 }
@@ -51,12 +54,15 @@ body.is-focus-mode .fx-bg-slide.is-active {
   opacity: 0.28;
 }
 :root[data-theme='light'] .fx-bg-slide {
-  filter: saturate(0.92) brightness(1.06);
+  filter: saturate(0.88) brightness(1.04);
 }
 :root[data-theme='light'] .fx-bg-slide.is-active {
-  opacity: 0.28;
+  opacity: 0.44;
 }
 :root[data-theme='light'] body.is-reader-page .fx-bg-slide.is-active {
+  opacity: 0.28;
+}
+:root[data-theme='light'] body.is-focus-mode .fx-bg-slide.is-active {
   opacity: 0.2;
 }
 
@@ -65,10 +71,13 @@ body.is-focus-mode .fx-bg-slide.is-active {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: rgba(13, 12, 10, 0.56);
+  background: rgba(11, 11, 12, 0.56);
 }
 :root[data-theme='light'] .fx-bg-scrim {
-  background: rgba(246, 243, 235, 0.78);
+  background: rgba(251, 251, 253, 0.68);
+}
+:root[data-theme='light'] body.is-reader-page .fx-bg-scrim {
+  background: rgba(251, 251, 253, 0.78);
 }
 
 .fx-starfield-canvas {
@@ -83,11 +92,10 @@ body.is-focus-mode .fx-bg-slide.is-active {
 .hero-ambient[data-scene-kind='earth'] .fx-starfield-canvas {
   opacity: 0.06;
 }
-:root[data-theme='light'] .fx-starfield-canvas {
-  opacity: 0.14;
-}
+:root[data-theme='light'] .fx-starfield-canvas,
 :root[data-theme='light'] .hero-ambient[data-scene-kind='earth'] .fx-starfield-canvas {
-  opacity: 0;
+  display: none !important;
+  opacity: 0 !important;
 }
 
 .card,
@@ -778,16 +786,47 @@ body.is-focus-mode .reader {
   opacity: 0 !important;
 }
 
-/* Mode a: Scroll-collapsed centered title inside topbar */
+/* Mode a: Scroll-collapsed title inside .topbar-left (never collides with center/right controls) */
 .topbar {
   position: sticky;
 }
-.zjf-topbar-title {
+.topbar-left {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+}
+.topbar-left > .zjf-topbar-title {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-family: var(--sans);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink-strong);
+  opacity: 0;
+  transform: translateY(4px);
+  pointer-events: none;
+  transition: opacity 220ms cubic-bezier(.32, .72, 0, 1), transform 220ms cubic-bezier(.32, .72, 0, 1);
+}
+#topbar.has-collapsed-title .topbar-left .breadcrumb {
+  display: none;
+}
+.topbar-left > .zjf-topbar-title.is-shown {
+  max-width: clamp(120px, 28vw, 340px);
+  padding-left: 10px;
+  border-left: 1px solid var(--line);
+  opacity: 1;
+  transform: translateY(0);
+}
+.topbar > .zjf-topbar-title {
   position: absolute;
   left: 50%;
   top: 50%;
-  transform: translate(-50%, -50%) translateY(6px) scale(1.04);
-  max-width: min(44vw, 460px);
+  transform: translate(-50%, -50%) translateY(6px);
+  max-width: min(36vw, 340px);
   font-family: var(--sans);
   font-size: 14px;
   font-weight: 600;
@@ -800,13 +839,13 @@ body.is-focus-mode .reader {
   z-index: 2;
   transition: opacity 220ms cubic-bezier(.32, .72, 0, 1), transform 220ms cubic-bezier(.32, .72, 0, 1);
 }
-.zjf-topbar-title.is-shown {
+.topbar > .zjf-topbar-title.is-shown {
   opacity: 1;
-  transform: translate(-50%, -50%) translateY(0) scale(1);
+  transform: translate(-50%, -50%) translateY(0);
 }
 @media (max-width: 1023px) {
-  .zjf-topbar-title {
-    max-width: calc(100vw - 180px);
+  .topbar-left > .zjf-topbar-title.is-shown {
+    max-width: clamp(100px, 42vw, 220px);
     font-size: 13.5px;
   }
 }

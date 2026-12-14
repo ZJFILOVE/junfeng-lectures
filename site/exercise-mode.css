@@ -253,12 +253,12 @@ body.is-reader-page .reader.is-qa-wide {
   padding: 24px 24px 20px;
   border: 1px solid var(--line);
   border-radius: var(--r-md);
-  background: rgba(21, 19, 15, 0.56);
+  background: var(--surface);
   animation: ex-fade-in 150ms ease-out;
 }
 
 :root[data-theme='light'] .ex-deck-stage {
-  background: rgba(238, 233, 221, 0.52);
+  background: var(--surface);
 }
 
 .ex-deck.is-compact .ex-deck-stage {

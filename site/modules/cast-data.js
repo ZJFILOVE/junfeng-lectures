@@ -1,5 +1,5 @@
 // Single source of truth for the 25 Meridian Universe characters, avatars & timeline.
-export const ASSET_VER = 'e452d6ee';
+export const ASSET_VER = 'f15f999a';
 
 export const AVATAR_FILES = {
   Prof_Male: 'prof_male.webp',

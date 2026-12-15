@@ -1,4 +1,4 @@
-import { renderBoardExportMode } from './board-mode.js?v=cab84a73';
+import { renderBoardExportMode } from './board-mode.js?v=8e2a835a';
 
 const params = new URLSearchParams(location.search);
 const resolvedUrl = params.get('resolved');

@@ -5,7 +5,7 @@ const WC_ICONS = {
 };
 // Lazy-loaded 6D Deep Word Card Drawer + 3-Voice Dual-Host Word Podcast Player
 
-export const ASSET_VER = 'cab84a73';
+export const ASSET_VER = '8e2a835a';
 
 function escHtml(v) {
   return String(v ?? '').replace(/[&<>"']/g, c => ({

@@ -5,11 +5,11 @@ import {
   toggleDocDone,
   markDocDone,
   getCourseCompletion,
-} from './modules/reading-progress.js?v=cab84a73';
-import { createLightboxController } from './modules/lightbox-panzoom.js?v=cab84a73';
-import { enhanceAsciiMindMaps } from './modules/mindmap-enhancer.js?v=cab84a73';
+} from './modules/reading-progress.js?v=8e2a835a';
+import { createLightboxController } from './modules/lightbox-panzoom.js?v=8e2a835a';
+import { enhanceAsciiMindMaps } from './modules/mindmap-enhancer.js?v=8e2a835a';
 
-const ASSET_VER = 'cab84a73';
+const ASSET_VER = '8e2a835a';
 let audioStudioPromise = null;
 let audioStudioMod = null;
 let meridianExtrasMod = null;
@@ -41,6 +41,17 @@ function getBoardJsonPath(docFile) {
   else if (out.startsWith('content/')) out = 'boards/' + out.slice('content/'.length);
   else out = 'boards/' + out;
   return out.endsWith('.md') ? `${out.slice(0, -3)}.json` : `${out}.json`;
+}
+
+function openImagesInScope(img, scopeRoot) {
+  const imgs = [...(scopeRoot || document).querySelectorAll('img')];
+  const idx = Math.max(0, imgs.indexOf(img));
+  const gallery = imgs.map(im => ({
+    src: im.src,
+    alt: im.closest('figure')?.dataset.caption || im.alt || im.closest('figure')?.querySelector('figcaption')?.textContent || '',
+    sourceEl: im,
+  }));
+  lightboxCtrl.openGallery(gallery, idx);
 }
 
 function loadAudioStudio() {
@@ -818,6 +829,7 @@ const splitState = {
   renderedEdition: null,
   paneVersions: { left: 0, right: 0 },
   paneHeadings: { left: [], right: [] },
+  paneBoards: { left: null, right: null },
   cleanups: [],
 };
 
@@ -1279,7 +1291,14 @@ function courseCardHtml(course, showSubject = false) {
   </a>`;
 }
 
+function destroySplitPaneBoard(side) {
+  try { splitState.paneBoards?.[side]?.destroy?.(); } catch {}
+  if (splitState.paneBoards) splitState.paneBoards[side] = null;
+}
+
 function teardownSplitMode() {
+  destroySplitPaneBoard('left');
+  destroySplitPaneBoard('right');
   splitState.paneHeadings = { left: [], right: [] };
   splitState.cleanups.forEach(fn => { try { fn(); } catch {} });
   splitState.cleanups = [];
@@ -2171,7 +2190,7 @@ async function renderReader(docId, version, routeOpts = {}) {
   }
 
   // Unified Wang Hong Notability Board Overlay (Main Lecture + Exercises)
-  const syncBoardQuery = (scope = null) => {
+  const syncBoardQuery = (scope = null, split = false) => {
     const h = location.hash || '';
     if (!h.startsWith('#read/')) return;
     const [basePath, qs = ''] = h.slice(1).split('?');
@@ -2180,9 +2199,12 @@ async function renderReader(docId, version, routeOpts = {}) {
       params.set('view', 'board');
       if (scope !== 'all') params.set('scope', scope);
       else params.delete('scope');
+      if (split) params.set('split', '1');
+      else params.delete('split');
     } else {
       params.delete('view');
       params.delete('scope');
+      params.delete('split');
     }
     const nextQs = params.toString();
     const nextHash = `#${basePath}${nextQs ? '?' + nextQs : ''}`;
@@ -2230,13 +2252,16 @@ async function renderReader(docId, version, routeOpts = {}) {
       const lecCount = slides.filter(s => s.kind !== 'exercise').length;
       const exCount = slides.filter(s => s.kind === 'exercise').length;
 
-      const openBoard = (scope = 'all') => {
+      const openBoard = (scope = 'all', opts = {}) => {
         activeBoardCtrl?.destroy?.();
-        syncBoardQuery(scope);
+        syncBoardQuery(scope, Boolean(opts.split));
         activeBoardCtrl = boardMod.mountBoardOverlay({
           resolvedBoard,
           initialScope: scope,
-          onStateChange: st => syncBoardQuery(st.scope),
+          initialSplit: Boolean(opts.split),
+          sourceProseEl: $('#prose'),
+          onOpenImage: openImagesInScope,
+          onStateChange: st => syncBoardQuery(st.scope, st.splitLecture),
           onClose: () => {
             activeBoardCtrl = null;
             syncBoardQuery(null);
@@ -2246,19 +2271,8 @@ async function renderReader(docId, version, routeOpts = {}) {
             syncBoardQuery(null);
             const proseEl = $('#prose');
             if (!proseEl) return;
-            const secMeta = (resolvedBoard.sourceSections || []).find(sc => sc.id === slide?.section);
-            const h3Meta = (slide?.h3Refs?.length)
-              ? (resolvedBoard.sourceH3s || []).find(h => h.id === slide.h3Refs[0])
-              : null;
-            const needle = (slide?.exerciseLabel || h3Meta?.title || secMeta?.title || '').replace(/\s+/g, '');
-            if (needle) {
-              for (const h of proseEl.querySelectorAll('h2, h3, h4')) {
-                if (h.textContent.replace(/\s+/g, '').includes(needle)) {
-                  h.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                  break;
-                }
-              }
-            }
+            const hit = boardMod.findLectureHeadingForSlide(proseEl, resolvedBoard, slide);
+            hit?.scrollIntoView({ behavior: 'smooth', block: 'start' });
           },
         });
       };
@@ -2272,6 +2286,7 @@ async function renderReader(docId, version, routeOpts = {}) {
               ${lecCount ? `<button type="button" class="board-reader-tab" data-board-open="${exCount ? 'lecture' : 'all'}">${boardMod.boardIcon('board')}<span>${exCount ? `正文板书 (${lecCount})` : `板书 Slides (${lecCount})`}</span></button>` : ''}
               ${exCount ? `<button type="button" class="board-reader-tab" data-board-open="exercise">${boardMod.boardIcon('exercise')}<span>习题板书 (${exCount})</span></button>` : ''}
               ${(lecCount && exCount) ? `<button type="button" class="board-reader-tab" data-board-open="all">${boardMod.boardIcon('core')}<span>完整全套 (${slides.length})</span></button>` : ''}
+              <button type="button" class="board-reader-tab" data-board-open="all" data-board-split="1">${boardMod.boardIcon('split')}<span>板书 + 讲义分屏</span></button>
             </div>
             <span class="board-reader-meta-note">Notability 手写板书 · Slides</span>
           </div>
@@ -2279,7 +2294,7 @@ async function renderReader(docId, version, routeOpts = {}) {
         barMount.querySelectorAll('[data-board-open]').forEach(btn => {
           btn.addEventListener('click', () => {
             const target = btn.dataset.boardOpen;
-            if (target !== 'prose') openBoard(target);
+            if (target !== 'prose') openBoard(target, { split: btn.dataset.boardSplit === '1' });
           });
         });
       }
@@ -2302,7 +2317,7 @@ async function renderReader(docId, version, routeOpts = {}) {
       }
 
       if (routeOpts.view === 'board' || routeOpts.view === 'slides') {
-        openBoard(routeOpts.scope || 'all');
+        openBoard(routeOpts.scope || 'all', { split: routeOpts.split });
       }
     }).catch(() => {});
   }
@@ -2829,6 +2844,7 @@ function renderSplitEmptyPicker(side) {
 
 async function renderSplitPane(side, docId) {
   const pVer = ++splitState.paneVersions[side];
+  destroySplitPaneBoard(side);
   splitState.renderedIds[side] = docId;
   renderSplitPaneHeader(side, docId);
 
@@ -2969,6 +2985,79 @@ async function renderSplitPane(side, docId) {
   };
   scrollEl.onscroll = onPaneScroll;
   onPaneScroll();
+
+  attachSplitPaneBoard(side, doc, mdText, pVer).catch(() => {});
+}
+
+async function attachSplitPaneBoard(side, doc, mdText, pVer) {
+  const stillValid = () => splitState.active && pVer === splitState.paneVersions[side];
+  const rel = getBoardJsonPath(doc.file);
+  if (!rel) return;
+  const resp = await fetch(`./${rel}`).catch(() => null);
+  if (!resp?.ok || !stillValid()) return;
+  const boardJson = await resp.json().catch(() => null);
+  if (!boardJson || boardJson.schemaVersion !== 'board.v1' || !stillValid()) return;
+  const boardMod = await loadBoardModule();
+  if (/\$|\\\(|\\\[/.test(JSON.stringify(boardJson)) && !window.katex) await ensureKatex().catch(() => {});
+  const hasCode = (boardJson.slides || []).some(s => (s.blocks || []).some(b => b?.type === 'code'));
+  if (hasCode && !window.hljs) await ensureHljs().catch(() => {});
+  let srcMd = mdText;
+  if (doc.file && doc.file.startsWith('content/')) {
+    const tr = await fetch(joinBase(CFG.contentBase, 'content-tikz/' + doc.file.slice('content/'.length))).catch(() => null);
+    if (tr?.ok) srcMd = await tr.text().catch(() => mdText);
+  }
+  if (!stillValid()) return;
+  const resolvedBoard = boardMod.resolveBoardData(boardJson, srcMd, joinBase(CFG.assetBase || '', ''));
+  if (!(resolvedBoard.slides || []).length) return;
+
+  const actions = $(`#split-head-${side} .split-pane-actions`);
+  const scrollEl = $(`#split-scroll-${side}`);
+  if (!actions || !scrollEl || actions.querySelector('[data-action="board"]')) return;
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'split-pane-btn';
+  btn.dataset.action = 'board';
+  btn.title = '在本栏切换板书 Slides / 讲义正文';
+  btn.textContent = `板书 (${resolvedBoard.slides.length})`;
+  actions.insertBefore(btn, actions.querySelector('[data-action="toc"]') || actions.firstChild);
+
+  let host = null;
+  btn.addEventListener('click', () => {
+    if (!stillValid()) return;
+    const article = scrollEl.querySelector('.split-reader');
+    if (splitState.paneBoards[side]) {
+      destroySplitPaneBoard(side);
+      host?.remove();
+      host = null;
+      if (article) article.hidden = false;
+      scrollEl.classList.remove('has-board');
+      btn.classList.remove('is-accent');
+      btn.textContent = `板书 (${resolvedBoard.slides.length})`;
+      return;
+    }
+    if (article) article.hidden = true;
+    host = document.createElement('div');
+    host.className = 'board-embedded-host';
+    scrollEl.appendChild(host);
+    scrollEl.classList.add('has-board');
+    scrollEl.scrollTop = 0;
+    btn.classList.add('is-accent');
+    btn.textContent = '讲义正文';
+    splitState.paneBoards[side] = boardMod.mountEmbeddedBoard(host, {
+      resolvedBoard,
+      onOpenImage: openImagesInScope,
+      onOpenFullscreen: (scope, idx) => {
+        const ctrl = boardMod.mountBoardOverlay({
+          resolvedBoard,
+          initialScope: scope,
+          initialSlideIdx: idx,
+          sourceProseEl: $(`#split-prose-${side}`),
+          onOpenImage: openImagesInScope,
+        });
+        splitState.cleanups.push(() => ctrl.destroy());
+      },
+    });
+  });
 }
 
 function mountSplitShell() {
@@ -3308,6 +3397,7 @@ async function route() {
       await renderReader(docId, version, {
         view: params.get('view'),
         scope: params.get('scope'),
+        split: params.get('split') === '1',
       });
     } else if (view.startsWith('course/')) {
       let courseId = view.slice(7);

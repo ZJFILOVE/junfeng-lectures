@@ -13,6 +13,7 @@ const ICON_PATHS = {
   board: '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4M7 9h6M7 12.5h10"/>',
   exercise: '<path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>',
   core: '<circle cx="12" cy="12" r="8"/><path d="m9 12 2 2 4-4"/>',
+  split: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/>',
 };
 
 export function boardIcon(name, cls = 'board-ico') {
@@ -1087,11 +1088,64 @@ export async function renderBoardExportMode(rootEl, resolvedData, params) {
   }
 }
 
+export function findLectureHeadingForSlide(proseEl, resolvedBoard, slide) {
+  if (!proseEl || !slide) return null;
+  const headings = [...proseEl.querySelectorAll('h2, h3, h4')];
+  if (!headings.length) return null;
+
+  const secMeta = (resolvedBoard?.sourceSections || []).find(sc => sc.id === slide.section);
+  const h3Meta = slide.h3Refs?.length
+    ? (resolvedBoard?.sourceH3s || []).find(h => h.id === slide.h3Refs[0])
+    : null;
+  const exLabel = Array.isArray(slide.exerciseLabels) && slide.exerciseLabels.length
+    ? slide.exerciseLabels[0]
+    : slide.exerciseLabel;
+
+  const cleanTitle = String(slide.title || '')
+    .replace(/\*\*|==|\+\+|!!|@@/g, '')
+    .replace(/\s+/g, '')
+    .replace(/[（(][^）)]*[）)]$/g, '');
+
+  const candidates = [
+    exLabel,
+    h3Meta?.title,
+    secMeta?.title,
+    cleanTitle,
+  ].filter(Boolean).map(s => String(s).replace(/\s+/g, ''));
+
+  for (const needle of candidates) {
+    if (!needle) continue;
+    const hit = headings.find(h => h.textContent.replace(/\s+/g, '').includes(needle));
+    if (hit) return hit;
+  }
+  return null;
+}
+
 /* ===== Interactive Fullscreen Board Overlay for junfeng-lectures ===== */
+const BOARD_FLOW_KEY = 'junfeng-board-flow-mode';
+const BOARD_MOBILE_REFLOW_KEY = 'junfeng-board-mobile-reflow';
+const BOARD_SPLIT_RATIO_KEY = 'junfeng-board-split-ratio';
+
+function readStoredString(key, fallback) {
+  try {
+    const v = localStorage.getItem(key);
+    return v === null ? fallback : v;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeStoredString(key, val) {
+  try { localStorage.setItem(key, String(val)); } catch {}
+}
+
 export function mountBoardOverlay({
   resolvedBoard,
   initialScope = 'all',
   initialSlideIdx = 0,
+  initialSplit = false,
+  sourceProseEl = null,
+  onOpenImage = null,
   onClose,
   onLocateSource,
   onStateChange,
@@ -1099,11 +1153,22 @@ export function mountBoardOverlay({
   const allSlides = resolvedBoard.slides || [];
   let scope = initialScope; // 'all' | 'lecture' | 'exercise' | 'core'
   let curIdx = initialSlideIdx;
+  let stepMode = false; // Default step-reveal OFF
   let revealCount = Infinity;
-  let stepMode = true;
+  let flowMode = readStoredString(BOARD_FLOW_KEY, 'scroll') === 'page' ? 'page' : 'scroll';
+  let mobileReflow = readStoredString(BOARD_MOBILE_REFLOW_KEY, '1') !== '0';
+  let splitLecture = Boolean(initialSplit && sourceProseEl);
+  let autoSyncLecture = true;
+  let splitRatio = (() => {
+    const n = parseFloat(readStoredString(BOARD_SPLIT_RATIO_KEY, '56'));
+    return !Number.isNaN(n) && n >= 30 && n <= 75 ? n : 56;
+  })();
+  let mobileSplitTab = 'stack'; // 'slides' | 'lecture' | 'stack'
   let showNotes = false;
   let showDrawer = false;
   let showGrid = false;
+  let mobileSheetOpen = false;
+  let mobileMoreOpen = false;
 
   const hasLecture = allSlides.some(s => s.kind !== 'exercise');
   const hasExercise = allSlides.some(s => s.kind === 'exercise');
@@ -1116,23 +1181,51 @@ export function mountBoardOverlay({
     return allSlides;
   }
 
+  function isMobileViewport() {
+    return window.innerWidth <= 860;
+  }
+
+  function isMobileReflowActive() {
+    return window.innerWidth <= 768 && mobileReflow;
+  }
+
   const overlay = document.createElement('div');
   overlay.className = 'board-overlay';
   overlay.setAttribute('role', 'dialog');
   overlay.setAttribute('aria-modal', 'true');
   overlay.setAttribute('aria-label', resolvedBoard.title || '学术手写板书');
 
-  const viewport = document.createElement('div');
-  viewport.className = 'board-viewport';
-  const stageFrame = document.createElement('div');
-  stageFrame.className = 'board-stage-frame';
-  const stage = document.createElement('div');
-  stage.className = 'board-stage';
-  stageFrame.appendChild(stage);
-  viewport.appendChild(stageFrame);
-
   const topChrome = document.createElement('div');
   topChrome.className = 'board-chrome-top';
+
+  const mobileSplitTabsEl = document.createElement('div');
+  mobileSplitTabsEl.className = 'board-split-mobile-tabs';
+  mobileSplitTabsEl.hidden = true;
+
+  const mainArea = document.createElement('div');
+  mainArea.className = 'board-main-area';
+
+  const viewport = document.createElement('div');
+  viewport.className = 'board-viewport';
+  const stageList = document.createElement('div');
+  stageList.className = 'board-stage-list';
+  viewport.appendChild(stageList);
+
+  const splitDivider = document.createElement('div');
+  splitDivider.className = 'board-split-divider';
+  splitDivider.setAttribute('role', 'separator');
+  splitDivider.setAttribute('aria-orientation', 'vertical');
+  splitDivider.tabIndex = 0;
+  splitDivider.title = '拖动调整板书与讲义宽度（双击恢复默认）';
+  splitDivider.hidden = true;
+
+  const lecturePane = document.createElement('section');
+  lecturePane.className = 'board-lecture-pane';
+  lecturePane.setAttribute('aria-label', '讲义原文对照');
+  lecturePane.hidden = true;
+
+  mainArea.append(viewport, splitDivider, lecturePane);
+
   const bottomChrome = document.createElement('div');
   bottomChrome.className = 'board-chrome-bottom';
   const notesToast = document.createElement('div');
@@ -1144,68 +1237,325 @@ export function mountBoardOverlay({
   const gridEl = document.createElement('div');
   gridEl.className = 'board-grid-modal';
   gridEl.hidden = true;
+  const mobileSheetEl = document.createElement('div');
+  mobileSheetEl.className = 'board-mobile-sheet';
+  mobileSheetEl.hidden = true;
+  const mobileMoreEl = document.createElement('div');
+  mobileMoreEl.className = 'board-mobile-more';
+  mobileMoreEl.hidden = true;
 
-  overlay.append(viewport, topChrome, bottomChrome, notesToast, drawerEl, gridEl);
+  overlay.append(topChrome, mobileSplitTabsEl, mainArea, bottomChrome, notesToast, drawerEl, gridEl, mobileSheetEl, mobileMoreEl);
   document.body.appendChild(overlay);
+  const prevDocOverflow = document.documentElement.style.overflow;
   document.documentElement.style.overflow = 'hidden';
 
   let currentScale = 1;
   let slideObserver = null;
+  let vpObserver = null;
+  let syncFrameRaf = 0;
+  let scrollTrackRaf = 0;
+  let lectureSyncTimer = 0;
+  let lectureMounted = false;
+  let lectureScrollEl = null;
+  let lastLectureUserScrollAt = 0;
+  let destroyed = false;
+
+  function applySplitRatio(nextPct, persist = false) {
+    const clamped = Math.max(30, Math.min(75, Number(nextPct) || 56));
+    splitRatio = clamped;
+    mainArea.style.setProperty('--board-split-left', `${clamped.toFixed(2)}%`);
+    if (persist) writeStoredString(BOARD_SPLIT_RATIO_KEY, clamped.toFixed(2));
+  }
+  applySplitRatio(splitRatio, false);
+
+  function ensureLecturePaneMounted() {
+    if (lectureMounted || !sourceProseEl) return;
+    lectureMounted = true;
+    lecturePane.innerHTML = `
+      <header class="board-lecture-head">
+        <span class="board-lecture-title">${boardIcon('book')}<span>讲义原文</span></span>
+        <div class="board-lecture-actions">
+          <button type="button" class="board-ctrl-btn ${autoSyncLecture ? 'active' : ''}" data-lec-act="sync" title="切换章节时自动同步滚动">同步</button>
+          <button type="button" class="board-ctrl-btn" data-lec-act="locate" title="定位到当前页对应讲义">定位本页</button>
+          <button type="button" class="board-ctrl-btn" data-lec-act="close" title="关闭讲义分屏 (S)">×</button>
+        </div>
+      </header>
+      <div class="board-lecture-scroll">
+        <article class="reader board-lecture-reader"></article>
+      </div>
+    `;
+    lectureScrollEl = lecturePane.querySelector('.board-lecture-scroll');
+    const readerBox = lecturePane.querySelector('.board-lecture-reader');
+    const clonedProse = sourceProseEl.cloneNode(true);
+    const idMap = new Map();
+    clonedProse.querySelectorAll('[id]').forEach(el => {
+      const oldId = el.id;
+      const newId = `board-lec-${oldId}`;
+      idMap.set(oldId, newId);
+      el.id = newId;
+    });
+    clonedProse.querySelectorAll('a[href^="#"]').forEach(a => {
+      const targetId = a.getAttribute('href').slice(1);
+      if (idMap.has(targetId)) {
+        a.setAttribute('href', `#${idMap.get(targetId)}`);
+        a.dataset.lecAnchor = idMap.get(targetId);
+      }
+    });
+    readerBox.appendChild(clonedProse);
+
+    const markUserScroll = () => { lastLectureUserScrollAt = performance.now(); };
+    lectureScrollEl.addEventListener('wheel', markUserScroll, { passive: true });
+    lectureScrollEl.addEventListener('touchstart', markUserScroll, { passive: true });
+    lectureScrollEl.addEventListener('pointerdown', markUserScroll, { passive: true });
+
+    lectureScrollEl.addEventListener('click', e => {
+      const anchor = e.target.closest('a[data-lec-anchor]');
+      if (anchor) {
+        e.preventDefault();
+        const target = document.getElementById(anchor.dataset.lecAnchor);
+        if (target && lectureScrollEl) {
+          const sr = lectureScrollEl.getBoundingClientRect();
+          const tr = target.getBoundingClientRect();
+          lectureScrollEl.scrollTo({ top: Math.max(0, lectureScrollEl.scrollTop + (tr.top - sr.top) - 18), behavior: 'smooth' });
+        }
+        return;
+      }
+      const copyBtn = e.target.closest('.code-copy-btn');
+      if (copyBtn) {
+        const pre = copyBtn.closest('pre') || copyBtn.parentElement;
+        const codeEl = pre?.querySelector('code');
+        if (codeEl) {
+          navigator.clipboard?.writeText(codeEl.textContent || '').then(() => {
+            const orig = copyBtn.textContent;
+            copyBtn.textContent = '已复制';
+            setTimeout(() => { copyBtn.textContent = orig; }, 1200);
+          }).catch(() => {});
+        }
+        return;
+      }
+      const img = e.target.closest('img');
+      if (img && onOpenImage) {
+        e.preventDefault();
+        onOpenImage(img, lectureScrollEl);
+      }
+    });
+
+    lecturePane.querySelector('[data-lec-act="sync"]')?.addEventListener('click', () => {
+      autoSyncLecture = !autoSyncLecture;
+      lecturePane.querySelector('[data-lec-act="sync"]')?.classList.toggle('active', autoSyncLecture);
+      if (autoSyncLecture) {
+        syncLectureToSlide(filteredSlides()[curIdx], true);
+      }
+    });
+    lecturePane.querySelector('[data-lec-act="locate"]')?.addEventListener('click', () => {
+      syncLectureToSlide(filteredSlides()[curIdx], true);
+    });
+    lecturePane.querySelector('[data-lec-act="close"]')?.addEventListener('click', () => {
+      toggleSplitLecture(false);
+    });
+  }
+
+  function syncLectureToSlide(slide, force = false) {
+    if (!splitLecture || !lectureMounted || !lectureScrollEl || !slide) return;
+    if (!force && !autoSyncLecture) return;
+    if (!force && performance.now() - lastLectureUserScrollAt < 1500) return;
+
+    const hit = findLectureHeadingForSlide(lectureScrollEl, resolvedBoard, slide);
+    if (!hit) return;
+
+    const sr = lectureScrollEl.getBoundingClientRect();
+    const hr = hit.getBoundingClientRect();
+    const targetTop = Math.max(0, lectureScrollEl.scrollTop + (hr.top - sr.top) - 18);
+    lectureScrollEl.scrollTo({ top: targetTop, behavior: 'smooth' });
+    if (force) {
+      hit.classList.remove('board-heading-flash');
+      void hit.offsetWidth;
+      hit.classList.add('board-heading-flash');
+    }
+  }
+
+  function scheduleLectureSync(slide, delay = 140) {
+    clearTimeout(lectureSyncTimer);
+    if (!splitLecture || !autoSyncLecture || !slide) return;
+    lectureSyncTimer = setTimeout(() => {
+      if (!destroyed) syncLectureToSlide(slide, false);
+    }, delay);
+  }
+
+  function toggleSplitLecture(forceState = null) {
+    if (!sourceProseEl) return;
+    const next = forceState === null ? !splitLecture : Boolean(forceState);
+    if (next === splitLecture) return;
+    splitLecture = next;
+    if (splitLecture) {
+      ensureLecturePaneMounted();
+      syncLectureToSlide(filteredSlides()[curIdx], true);
+    }
+    syncModeClasses();
+    renderChromeControls();
+    updateLayoutMetrics();
+    onStateChange?.({ scope, slideIdx: curIdx, slideId: filteredSlides()[curIdx]?.id, splitLecture });
+  }
+
+  function syncModeClasses() {
+    const reflowActive = isMobileReflowActive();
+    overlay.classList.toggle('is-scroll-mode', flowMode === 'scroll');
+    overlay.classList.toggle('is-page-mode', flowMode === 'page');
+    overlay.classList.toggle('is-split-lecture', splitLecture);
+    overlay.classList.toggle('is-mobile-reflow', reflowActive);
+    overlay.dataset.mobileSplit = splitLecture ? mobileSplitTab : '';
+
+    splitDivider.hidden = !splitLecture;
+    lecturePane.hidden = !splitLecture;
+    mobileSplitTabsEl.hidden = !(splitLecture && isMobileViewport());
+    if (!mobileSplitTabsEl.hidden) {
+      mobileSplitTabsEl.innerHTML = [
+        ['slides', '板书'],
+        ['lecture', '讲义'],
+        ['stack', '上下对照'],
+      ].map(([val, label]) => (
+        `<button type="button" class="board-split-mtab ${mobileSplitTab === val ? 'active' : ''}" data-msplit="${val}">${label}</button>`
+      )).join('');
+      mobileSplitTabsEl.querySelectorAll('[data-msplit]').forEach(btn => {
+        btn.onclick = () => {
+          mobileSplitTab = btn.dataset.msplit;
+          syncModeClasses();
+          updateLayoutMetrics();
+        };
+      });
+    }
+  }
 
   function updateScrollHint() {
     const hintEl = bottomChrome.querySelector('[data-scroll-hint]');
-    const slideEl = stage.firstElementChild;
-    if (!hintEl || !slideEl) return;
+    if (!hintEl) return;
+    if (flowMode === 'scroll' || isMobileReflowActive()) {
+      hintEl.hidden = true;
+      return;
+    }
+    const slideEl = stageList.querySelector('.board-slide');
+    if (!slideEl) { hintEl.hidden = true; return; }
     const isExpanded = slideEl.classList.contains('is-expanded');
     const hasMoreBelow = viewport.scrollTop < viewport.scrollHeight - viewport.clientHeight - 24;
     hintEl.hidden = !(isExpanded && hasMoreBelow);
   }
 
-  function syncStageFrame() {
-    const slideEl = stage.firstElementChild;
-    if (!slideEl) return;
-    const isCover = slideEl.classList.contains('is-cover');
-    const naturalH = isCover ? 1080 : Math.max(1080, Math.ceil(slideEl.offsetHeight));
-    slideEl.classList.toggle('is-expanded', !isCover && naturalH > 1084);
-    const finalH = isCover ? 1080 : Math.max(1080, Math.ceil(slideEl.offsetHeight));
-    stageFrame.style.width = `${(1920 * currentScale).toFixed(2)}px`;
-    stageFrame.style.height = `${(finalH * currentScale).toFixed(2)}px`;
+  function flushSyncStageFrames() {
+    syncFrameRaf = 0;
+    if (destroyed) return;
+    const frames = [...stageList.querySelectorAll('.board-stage-frame')];
+    if (!frames.length) return;
+
+    if (isMobileReflowActive()) {
+      for (const frame of frames) {
+        frame.style.width = '';
+        frame.style.height = '';
+        const slideEl = frame.querySelector('.board-slide');
+        slideEl?.classList.remove('is-expanded');
+      }
+      updateScrollHint();
+      return;
+    }
+
+    // Read phase (batch reads before writes to avoid layout thrashing)
+    const measurements = frames.map(frame => {
+      const slideEl = frame.querySelector('.board-slide');
+      if (!slideEl) return null;
+      const isCover = slideEl.classList.contains('is-cover');
+      const offsetH = isCover ? 1080 : Math.max(1080, Math.ceil(slideEl.offsetHeight));
+      return { frame, slideEl, isCover, offsetH };
+    });
+
+    // Write phase 1: toggle expanded padding
+    for (const m of measurements) {
+      if (!m) continue;
+      m.slideEl.classList.toggle('is-expanded', !m.isCover && m.offsetH > 1084);
+    }
+
+    // Read phase 2 (only if any slide changed expanded class) & Write phase 2
+    const finalHeights = measurements.map(m => {
+      if (!m) return 1080;
+      return m.isCover ? 1080 : Math.max(1080, Math.ceil(m.slideEl.offsetHeight));
+    });
+
+    const wPx = `${(1920 * currentScale).toFixed(2)}px`;
+    measurements.forEach((m, i) => {
+      if (!m) return;
+      m.frame.style.width = wPx;
+      m.frame.style.height = `${(finalHeights[i] * currentScale).toFixed(2)}px`;
+    });
     updateScrollHint();
   }
 
-  function updateLayoutMetrics() {
-    const topRect = topChrome.getBoundingClientRect();
-    const botRect = bottomChrome.getBoundingClientRect();
-    const topH = Math.max(58, Math.ceil(topRect.height) + 18);
-    const botH = Math.max(60, Math.ceil(botRect.height) + 20);
-    viewport.style.setProperty('--board-pad-top', `${topH}px`);
-    viewport.style.setProperty('--board-pad-bottom', `${botH}px`);
+  function scheduleSyncStageFrames() {
+    if (syncFrameRaf) return;
+    syncFrameRaf = requestAnimationFrame(flushSyncStageFrames);
+  }
 
-    const w = Math.max(320, window.innerWidth - 28);
-    const h = Math.max(240, window.innerHeight - topH - botH);
-    currentScale = Math.min(w / 1920, h / 1080);
-    stage.style.setProperty('--board-scale', currentScale.toFixed(4));
-    syncStageFrame();
+  function updateLayoutMetrics() {
+    if (destroyed) return;
+    syncModeClasses();
+    const mobile = isMobileViewport();
+    const reflow = isMobileReflowActive();
+
+    const topH = mobile
+      ? Math.max(52, Math.ceil(topChrome.getBoundingClientRect().height) + (splitLecture ? Math.ceil(mobileSplitTabsEl.getBoundingClientRect().height) + 6 : 6))
+      : Math.max(58, Math.ceil(topChrome.getBoundingClientRect().height) + 18);
+    const botH = Math.max(54, Math.ceil(bottomChrome.getBoundingClientRect().height) + 18);
+
+    mainArea.style.setProperty('--board-pad-top', `${topH}px`);
+    mainArea.style.setProperty('--board-pad-bottom', `${botH}px`);
+
+    if (reflow) {
+      currentScale = 1;
+      stageList.style.removeProperty('--board-scale');
+      flushSyncStageFrames();
+      return;
+    }
+
+    const vpW = viewport.clientWidth || window.innerWidth;
+    const vpH = viewport.clientHeight || window.innerHeight;
+    const padX = mobile ? 16 : 28;
+    const availW = Math.max(220, vpW - padX);
+    const availH = Math.max(180, vpH - topH - botH);
+    currentScale = Math.max(0.15, Math.min(availW / 1920, availH / 1080));
+    stageList.style.setProperty('--board-scale', currentScale.toFixed(4));
+    flushSyncStageFrames();
   }
 
   const onResize = () => updateLayoutMetrics();
   window.addEventListener('resize', onResize);
-  const onViewportScroll = () => updateScrollHint();
-  viewport.addEventListener('scroll', onViewportScroll, { passive: true });
+  if (typeof ResizeObserver !== 'undefined') {
+    vpObserver = new ResizeObserver(() => updateLayoutMetrics());
+    vpObserver.observe(viewport);
+  }
 
   function getSteps() {
-    return [...stage.querySelectorAll('.b-step')];
+    return [...stageList.querySelectorAll('.b-step')];
   }
 
   function applyReveal() {
     const steps = getSteps();
-    if (!stepMode) {
+    if (!stepMode || flowMode === 'scroll') {
       steps.forEach(el => el.classList.remove('is-hidden'));
       return;
     }
     steps.forEach((el, idx) => {
       el.classList.toggle('is-hidden', idx >= revealCount);
     });
+  }
+
+  function getSectionEntries(list) {
+    const secSeen = [];
+    list.forEach((s, idx) => {
+      const key = s.section || 'other';
+      if (key !== 'cover' && !secSeen.some(x => x.id === key)) {
+        const meta = (resolvedBoard.sections || []).find(sc => sc.id === key);
+        const label = (meta?.title || key).replace(/^(第\s*\d+\s*章|[\d.]+\s*)/, m => m.trim() + ' ').slice(0, 16);
+        secSeen.push({ id: key, idx, label });
+      }
+    });
+    return secSeen;
   }
 
   function renderGrid() {
@@ -1233,11 +1583,9 @@ export function mountBoardOverlay({
     gridEl.innerHTML = html;
     gridEl.querySelectorAll('[data-grid-idx]').forEach(btn => {
       btn.onclick = () => {
-        curIdx = Number(btn.dataset.gridIdx);
-        revealCount = stepMode ? 1 : Infinity;
         showGrid = false;
         gridEl.hidden = true;
-        renderCurrent();
+        goToSlide(Number(btn.dataset.gridIdx), false);
       };
     });
   }
@@ -1247,19 +1595,35 @@ export function mountBoardOverlay({
     const steps = getSteps();
     const counterSpan = bottomChrome.querySelector('[data-step-counter]');
     if (counterSpan) {
-      counterSpan.textContent = `${curIdx + 1} / ${list.length}${stepMode && revealCount < steps.length ? ` · 步进 ${revealCount}/${steps.length} (空格)` : ''}`;
+      const stepSuffix = (flowMode === 'page' && stepMode && revealCount < steps.length)
+        ? ` · 步进 ${revealCount}/${steps.length}`
+        : '';
+      counterSpan.textContent = `${curIdx + 1} / ${list.length}${stepSuffix}`;
     }
   }
 
-  function syncChromeAndOverlays() {
+  function syncActiveSlideChrome() {
     const list = filteredSlides();
     const slide = list[curIdx];
     if (!slide) return;
 
+    const secSel = topChrome.querySelector('[data-sec-select]');
+    if (secSel && slide.section) {
+      const secEntries = getSectionEntries(list);
+      const match = secEntries.find(sc => sc.id === slide.section);
+      if (match) secSel.value = String(match.idx);
+    }
+
     const drawerBtn = topChrome.querySelector('[data-act="drawer"]');
-    if (drawerBtn) drawerBtn.classList.toggle('active', showDrawer && !!slide.drawer);
+    if (drawerBtn) {
+      drawerBtn.hidden = !slide.drawer;
+      drawerBtn.classList.toggle('active', showDrawer && !!slide.drawer);
+    }
     const notesBtn = topChrome.querySelector('[data-act="notes"]');
-    if (notesBtn) notesBtn.classList.toggle('active', showNotes && !!slide.notes);
+    if (notesBtn) {
+      notesBtn.hidden = !slide.notes;
+      notesBtn.classList.toggle('active', showNotes && !!slide.notes);
+    }
     const gridBtn = topChrome.querySelector('[data-act="grid"]');
     if (gridBtn) gridBtn.classList.toggle('active', showGrid);
     const themeBtn = topChrome.querySelector('[data-act="theme"]');
@@ -1285,62 +1649,25 @@ export function mountBoardOverlay({
       `;
       drawerEl.querySelector('[data-close-drawer]')?.addEventListener('click', () => {
         showDrawer = false;
-        syncChromeAndOverlays();
+        syncActiveSlideChrome();
       });
     } else {
-      showDrawer = false;
+      if (showDrawer && !slide.drawer) showDrawer = false;
       drawerEl.hidden = true;
     }
 
     gridEl.hidden = !showGrid;
+    mobileSheetEl.hidden = !mobileSheetOpen;
+    mobileMoreEl.hidden = !mobileMoreOpen;
+
+    updateStepFooter();
+    onStateChange?.({ scope, slideIdx: curIdx, slideId: slide.id, splitLecture });
   }
 
-  function toggleBoardTheme() {
-    const btn = document.getElementById('theme-toggle');
-    if (btn) {
-      btn.click();
-    } else {
-      const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
-      document.documentElement.dataset.theme = next;
-      try { localStorage.setItem('terminal-theme', next); } catch {}
-    }
-    syncChromeAndOverlays();
-  }
-
-  function renderCurrent() {
+  function renderMobilePopovers() {
     const list = filteredSlides();
-    if (!list.length) return;
-    curIdx = Math.max(0, Math.min(curIdx, list.length - 1));
     const slide = list[curIdx];
-
-    if (slideObserver) {
-      slideObserver.disconnect();
-      slideObserver = null;
-    }
-    stage.innerHTML = '';
-    viewport.scrollTop = 0;
-    const slideEl = renderSlideElement(slide, { index: curIdx, total: list.length, interactive: stepMode });
-    stage.appendChild(slideEl);
-    if (typeof ResizeObserver !== 'undefined') {
-      slideObserver = new ResizeObserver(() => syncStageFrame());
-      slideObserver.observe(slideEl);
-    }
-    slideEl.querySelectorAll('img').forEach(img => {
-      if (!img.complete) img.addEventListener('load', () => syncStageFrame(), { once: true });
-    });
-    document.fonts?.ready?.then(() => {
-      if (!destroyed && stage.firstElementChild === slideEl) syncStageFrame();
-    }).catch(() => {});
-
-    const steps = getSteps();
-    if (revealCount === Infinity || !stepMode || slide.layout === 'cover') {
-      revealCount = steps.length;
-    } else {
-      revealCount = Math.max(1, Math.min(revealCount, steps.length));
-    }
-    applyReveal();
-
-    // Top controls: scope pills + section pills + tools
+    const secSeen = getSectionEntries(list);
     const scopeBtns = [];
     scopeBtns.push(`<button type="button" class="board-ctrl-btn ${scope === 'all' ? 'active' : ''}" data-scope="all">全部 (${allSlides.length})</button>`);
     if (hasLecture && hasExercise) {
@@ -1354,125 +1681,557 @@ export function mountBoardOverlay({
       scopeBtns.push(`<button type="button" class="board-ctrl-btn ${scope === 'core' ? 'active' : ''}" data-scope="core">骨架速览 (${cc})</button>`);
     }
 
-    const secSeen = [];
-    list.forEach((s, idx) => {
-      const key = s.section || 'other';
-      if (key !== 'cover' && !secSeen.some(x => x.id === key)) {
-        const meta = (resolvedBoard.sections || []).find(sc => sc.id === key);
-        const label = (meta?.title || key).replace(/^(第\s*\d+\s*章|[\d.]+\s*)/, m => m.trim() + ' ').slice(0, 12);
-        secSeen.push({ id: key, idx, label });
-      }
+    mobileSheetEl.innerHTML = `
+      <div class="board-mobile-sheet-head">
+        <span>板书目录</span>
+        <button type="button" class="board-ctrl-btn" data-close-sheet>×</button>
+      </div>
+      <div class="board-mobile-sheet-scopes">${scopeBtns.join('')}</div>
+      <div class="board-mobile-sheet-secs">
+        ${secSeen.map(sc => `<button type="button" class="board-mobile-sec-item ${slide?.section === sc.id ? 'active' : ''}" data-jump-idx="${sc.idx}">${esc(sc.label)}</button>`).join('')}
+      </div>
+    `;
+    mobileSheetEl.querySelector('[data-close-sheet]')?.addEventListener('click', () => {
+      mobileSheetOpen = false;
+      syncActiveSlideChrome();
+    });
+    mobileSheetEl.querySelectorAll('[data-scope]').forEach(btn => {
+      btn.onclick = () => {
+        scope = btn.dataset.scope;
+        curIdx = 0;
+        revealCount = stepMode ? 1 : Infinity;
+        showDrawer = false;
+        mobileSheetOpen = false;
+        renderSlidesView();
+      };
+    });
+    mobileSheetEl.querySelectorAll('[data-jump-idx]').forEach(btn => {
+      btn.onclick = () => {
+        mobileSheetOpen = false;
+        goToSlide(Number(btn.dataset.jumpIdx), false);
+      };
     });
 
+    const isLight = document.documentElement.dataset.theme === 'light';
+    mobileMoreEl.innerHTML = `
+      <button type="button" class="board-more-item" data-mact="grid">总览视图</button>
+      <button type="button" class="board-more-item" data-mact="theme">${isLight ? '切换深色板' : '切换浅色纸'}</button>
+      <button type="button" class="board-more-item" data-mact="reflow">${mobileReflow ? '排版：手机自适应 ✓' : '排版：原版 16:9'}</button>
+      <button type="button" class="board-more-item" data-mact="step">${stepMode ? '步进揭示：开 ✓' : '步进揭示：关'}</button>
+      ${slide?.drawer ? `<button type="button" class="board-more-item" data-mact="drawer">${showDrawer ? '收起完整推导' : '查看完整推导'}</button>` : ''}
+      ${slide?.notes ? `<button type="button" class="board-more-item" data-mact="notes">${showNotes ? '隐藏讲稿' : '显示讲稿'}</button>` : ''}
+      <button type="button" class="board-more-item" data-mact="locate">回到讲义原文</button>
+    `;
+    mobileMoreEl.querySelector('[data-mact="grid"]')?.addEventListener('click', () => {
+      mobileMoreOpen = false;
+      showGrid = !showGrid;
+      if (showGrid) renderGrid();
+      syncActiveSlideChrome();
+    });
+    mobileMoreEl.querySelector('[data-mact="theme"]')?.addEventListener('click', () => {
+      mobileMoreOpen = false;
+      toggleBoardTheme();
+    });
+    mobileMoreEl.querySelector('[data-mact="reflow"]')?.addEventListener('click', () => {
+      mobileMoreOpen = false;
+      mobileReflow = !mobileReflow;
+      writeStoredString(BOARD_MOBILE_REFLOW_KEY, mobileReflow ? '1' : '0');
+      renderMobilePopovers();
+      updateLayoutMetrics();
+    });
+    mobileMoreEl.querySelector('[data-mact="step"]')?.addEventListener('click', () => {
+      mobileMoreOpen = false;
+      toggleStepMode();
+    });
+    mobileMoreEl.querySelector('[data-mact="drawer"]')?.addEventListener('click', () => {
+      mobileMoreOpen = false;
+      showDrawer = !showDrawer;
+      syncActiveSlideChrome();
+    });
+    mobileMoreEl.querySelector('[data-mact="notes"]')?.addEventListener('click', () => {
+      mobileMoreOpen = false;
+      showNotes = !showNotes;
+      syncActiveSlideChrome();
+    });
+    mobileMoreEl.querySelector('[data-mact="locate"]')?.addEventListener('click', () => {
+      const s = filteredSlides()[curIdx];
+      destroy();
+      onLocateSource?.(s);
+    });
+  }
+
+  function renderChromeControls() {
+    const list = filteredSlides();
+    const slide = list[curIdx];
+    const scopeBtns = [];
+    scopeBtns.push(`<button type="button" class="board-ctrl-btn ${scope === 'all' ? 'active' : ''}" data-scope="all">全部 (${allSlides.length})</button>`);
+    if (hasLecture && hasExercise) {
+      const lc = allSlides.filter(s => s.kind !== 'exercise').length;
+      const ec = allSlides.filter(s => s.kind === 'exercise').length;
+      scopeBtns.push(`<button type="button" class="board-ctrl-btn ${scope === 'lecture' ? 'active' : ''}" data-scope="lecture">正文 (${lc})</button>`);
+      scopeBtns.push(`<button type="button" class="board-ctrl-btn ${scope === 'exercise' ? 'active' : ''}" data-scope="exercise">习题 (${ec})</button>`);
+    }
+    if (hasCoreSubset) {
+      const cc = allSlides.filter(s => s.tier === 'core').length;
+      scopeBtns.push(`<button type="button" class="board-ctrl-btn ${scope === 'core' ? 'active' : ''}" data-scope="core">骨架速览 (${cc})</button>`);
+    }
+
+    const secSeen = getSectionEntries(list);
+    const secOptions = secSeen.map(sc =>
+      `<option value="${sc.idx}" ${slide?.section === sc.id ? 'selected' : ''}>${esc(sc.label)}</option>`
+    ).join('');
+
     topChrome.innerHTML = `
-      <div class="board-chrome-group">
+      <div class="board-chrome-group board-chrome-left">
         ${scopeBtns.join('')}
-        ${secSeen.map(sc => `<button type="button" class="board-ctrl-btn ${slide.section === sc.id ? 'active' : ''}" data-jump-idx="${sc.idx}" title="跳至此节">${esc(sc.label)}</button>`).join('')}
+        ${secSeen.length ? `<select class="board-sec-select" data-sec-select aria-label="跳转章节">${secOptions}</select>` : ''}
       </div>
-      <div class="board-chrome-group">
-        ${slide.drawer ? `<button type="button" class="board-ctrl-btn ${showDrawer ? 'active' : ''}" data-act="drawer">完整推导 (D)</button>` : ''}
-        <button type="button" class="board-ctrl-btn" data-act="locate">看原文 (O)</button>
+      <div class="board-chrome-group board-chrome-right">
+        <button type="button" class="board-ctrl-btn ${flowMode === 'scroll' ? 'active' : ''}" data-act="flow" title="切换滚动浏览或单页翻页 (V)">${flowMode === 'scroll' ? '滚动浏览 (V)' : '单页翻页 (V)'}</button>
+        ${sourceProseEl ? `<button type="button" class="board-ctrl-btn ${splitLecture ? 'active' : ''}" data-act="split" title="板书与讲义左右分屏对照 (S)">分屏讲义 (S)</button>` : ''}
         <button type="button" class="board-ctrl-btn ${stepMode ? 'active' : ''}" data-act="step">${stepMode ? '步进:开' : '步进:关'}</button>
-        ${slide.notes ? `<button type="button" class="board-ctrl-btn ${showNotes ? 'active' : ''}" data-act="notes">讲稿 (N)</button>` : ''}
+        <button type="button" class="board-ctrl-btn ${showDrawer ? 'active' : ''}" data-act="drawer" ${slide?.drawer ? '' : 'hidden'}>完整推导 (D)</button>
+        <button type="button" class="board-ctrl-btn" data-act="locate">看原文 (O)</button>
+        <button type="button" class="board-ctrl-btn ${showNotes ? 'active' : ''}" data-act="notes" ${slide?.notes ? '' : 'hidden'}>讲稿 (N)</button>
         <button type="button" class="board-ctrl-btn ${showGrid ? 'active' : ''}" data-act="grid">总览 (G)</button>
         <button type="button" class="board-ctrl-btn" data-act="theme">${document.documentElement.dataset.theme === 'light' ? '深色板 (T)' : '浅色纸 (T)'}</button>
         <button type="button" class="board-ctrl-btn" data-act="fs">全屏 (F)</button>
         <button type="button" class="board-ctrl-btn" data-act="close">退出 (Esc)</button>
       </div>
+      <div class="board-mobile-bar">
+        <div class="board-mobile-left">
+          <button type="button" class="board-ctrl-btn board-mobile-icon-btn" data-act="close" aria-label="退出板书">←</button>
+          <button type="button" class="board-ctrl-btn ${mobileSheetOpen ? 'active' : ''}" data-act="mobile-sheet">目录 ▾</button>
+        </div>
+        <div class="board-mobile-right">
+          <button type="button" class="board-ctrl-btn ${flowMode === 'scroll' ? 'active' : ''}" data-act="flow">${flowMode === 'scroll' ? '滚动' : '翻页'}</button>
+          ${sourceProseEl ? `<button type="button" class="board-ctrl-btn ${splitLecture ? 'active' : ''}" data-act="split">讲义</button>` : ''}
+          <button type="button" class="board-ctrl-btn ${mobileMoreOpen ? 'active' : ''}" data-act="mobile-more" aria-label="更多操作">⋯</button>
+        </div>
+      </div>
     `;
 
-    bottomChrome.innerHTML = `
-      <button type="button" class="board-ctrl-btn" data-act="prev">← 上页</button>
-      <span data-step-counter>${curIdx + 1} / ${list.length}${stepMode && revealCount < steps.length ? ` · 步进 ${revealCount}/${steps.length} (空格)` : ''}</span>
-      <span class="board-scroll-hint" data-scroll-hint hidden>↕ 长页可下滑</span>
-      <button type="button" class="board-ctrl-btn" data-act="next">下页 →</button>
-    `;
+    bottomChrome.innerHTML = flowMode === 'scroll'
+      ? `
+        <button type="button" class="board-ctrl-btn" data-act="prev" title="上一页">↑</button>
+        <button type="button" class="board-counter-btn" data-act="grid" data-step-counter title="点击打开总览">${curIdx + 1} / ${list.length}</button>
+        <button type="button" class="board-ctrl-btn" data-act="next" title="下一页">↓</button>
+      `
+      : `
+        <button type="button" class="board-ctrl-btn" data-act="prev">← 上页</button>
+        <button type="button" class="board-counter-btn" data-act="grid" data-step-counter title="点击打开总览">${curIdx + 1} / ${list.length}</button>
+        <span class="board-scroll-hint" data-scroll-hint hidden>↕ 长页可下滑</span>
+        <button type="button" class="board-ctrl-btn" data-act="next">下页 →</button>
+      `;
 
-    syncChromeAndOverlays();
-
-    // Bind top & bottom controls
     topChrome.querySelectorAll('[data-scope]').forEach(btn => {
       btn.onclick = () => {
         scope = btn.dataset.scope;
         curIdx = 0;
         revealCount = stepMode ? 1 : Infinity;
         showDrawer = false;
-        renderCurrent();
+        renderSlidesView();
       };
     });
-    topChrome.querySelectorAll('[data-jump-idx]').forEach(btn => {
-      btn.onclick = () => {
-        curIdx = Number(btn.dataset.jumpIdx);
-        revealCount = stepMode ? 1 : Infinity;
-        showDrawer = false;
-        renderCurrent();
-      };
+    topChrome.querySelector('[data-sec-select]')?.addEventListener('change', e => {
+      goToSlide(Number(e.target.value), false);
+    });
+    topChrome.querySelectorAll('[data-act="flow"]').forEach(btn => {
+      btn.onclick = () => toggleFlowMode();
+    });
+    topChrome.querySelectorAll('[data-act="split"]').forEach(btn => {
+      btn.onclick = () => toggleSplitLecture();
     });
     topChrome.querySelector('[data-act="drawer"]')?.addEventListener('click', () => {
       showDrawer = !showDrawer;
-      syncChromeAndOverlays();
+      syncActiveSlideChrome();
     });
     topChrome.querySelector('[data-act="locate"]')?.addEventListener('click', () => {
+      const s = filteredSlides()[curIdx];
       destroy();
-      onLocateSource?.(slide);
+      onLocateSource?.(s);
     });
-    topChrome.querySelector('[data-act="step"]')?.addEventListener('click', () => {
-      stepMode = !stepMode;
-      revealCount = stepMode ? 1 : Infinity;
-      renderCurrent();
-    });
+    topChrome.querySelector('[data-act="step"]')?.addEventListener('click', () => toggleStepMode());
     topChrome.querySelector('[data-act="notes"]')?.addEventListener('click', () => {
       showNotes = !showNotes;
-      syncChromeAndOverlays();
+      syncActiveSlideChrome();
     });
-    topChrome.querySelector('[data-act="grid"]')?.addEventListener('click', () => {
-      showGrid = !showGrid;
-      if (showGrid) renderGrid();
-      syncChromeAndOverlays();
+    topChrome.querySelectorAll('[data-act="grid"]').forEach(btn => {
+      btn.onclick = () => {
+        showGrid = !showGrid;
+        if (showGrid) renderGrid();
+        syncActiveSlideChrome();
+      };
     });
     topChrome.querySelector('[data-act="theme"]')?.addEventListener('click', () => toggleBoardTheme());
     topChrome.querySelector('[data-act="fs"]')?.addEventListener('click', () => {
       if (!document.fullscreenElement) overlay.requestFullscreen?.().catch(() => {});
       else document.exitFullscreen?.().catch(() => {});
     });
-    topChrome.querySelector('[data-act="close"]')?.addEventListener('click', () => destroy());
+    topChrome.querySelectorAll('[data-act="close"]').forEach(btn => {
+      btn.onclick = () => destroy();
+    });
+    topChrome.querySelector('[data-act="mobile-sheet"]')?.addEventListener('click', () => {
+      mobileMoreOpen = false;
+      mobileSheetOpen = !mobileSheetOpen;
+      if (mobileSheetOpen) renderMobilePopovers();
+      syncActiveSlideChrome();
+    });
+    topChrome.querySelector('[data-act="mobile-more"]')?.addEventListener('click', () => {
+      mobileSheetOpen = false;
+      mobileMoreOpen = !mobileMoreOpen;
+      if (mobileMoreOpen) renderMobilePopovers();
+      syncActiveSlideChrome();
+    });
+
     bottomChrome.querySelector('[data-act="prev"]')?.addEventListener('click', stepPrev);
     bottomChrome.querySelector('[data-act="next"]')?.addEventListener('click', stepNext);
+    bottomChrome.querySelector('[data-act="grid"]')?.addEventListener('click', () => {
+      showGrid = !showGrid;
+      if (showGrid) renderGrid();
+      syncActiveSlideChrome();
+    });
 
+    renderMobilePopovers();
+    syncActiveSlideChrome();
+  }
+
+  function toggleBoardTheme() {
+    const btn = document.getElementById('theme-toggle');
+    if (btn) {
+      btn.click();
+    } else {
+      const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
+      document.documentElement.dataset.theme = next;
+      try { localStorage.setItem('terminal-theme', next); } catch {}
+    }
+    syncActiveSlideChrome();
+    renderMobilePopovers();
+  }
+
+  function toggleStepMode() {
+    stepMode = !stepMode;
+    if (stepMode && flowMode === 'scroll') {
+      flowMode = 'page';
+      writeStoredString(BOARD_FLOW_KEY, flowMode);
+    }
+    revealCount = stepMode ? 1 : Infinity;
+    renderSlidesView();
+  }
+
+  function toggleFlowMode() {
+    flowMode = flowMode === 'scroll' ? 'page' : 'scroll';
+    writeStoredString(BOARD_FLOW_KEY, flowMode);
+    if (flowMode === 'scroll') {
+      stepMode = false;
+      revealCount = Infinity;
+    }
+    renderSlidesView();
+  }
+
+  function scrollToSlideInStream(idx, smooth = false) {
+    const frame = stageList.querySelector(`.board-stage-frame[data-slide-idx="${idx}"]`);
+    if (!frame) return;
+    const padTop = parseFloat(getComputedStyle(viewport).paddingTop) || 56;
+    const vpRect = viewport.getBoundingClientRect();
+    const fRect = frame.getBoundingClientRect();
+    const targetTop = Math.max(0, viewport.scrollTop + (fRect.top - vpRect.top) - padTop);
+    viewport.scrollTo({ top: targetTop, behavior: smooth ? 'smooth' : 'auto' });
+  }
+
+  function goToSlide(idx, smooth = false) {
+    const list = filteredSlides();
+    if (!list.length) return;
+    curIdx = Math.max(0, Math.min(idx, list.length - 1));
+    revealCount = stepMode ? 1 : Infinity;
+    showDrawer = false;
+    if (flowMode === 'scroll') {
+      syncActiveSlideChrome();
+      scrollToSlideInStream(curIdx, smooth);
+      scheduleLectureSync(list[curIdx], 60);
+    } else {
+      renderSlidesView();
+    }
+  }
+
+  function renderSlidesView() {
+    const list = filteredSlides();
+    if (!list.length) return;
+    curIdx = Math.max(0, Math.min(curIdx, list.length - 1));
+    const slide = list[curIdx];
+
+    if (slideObserver) {
+      slideObserver.disconnect();
+      slideObserver = null;
+    }
+    stageList.innerHTML = '';
+    viewport.scrollTop = 0;
+
+    const interactive = flowMode === 'page' && stepMode;
+    const toRender = flowMode === 'scroll'
+      ? list.map((s, idx) => ({ slide: s, idx }))
+      : [{ slide, idx: curIdx }];
+
+    if (typeof ResizeObserver !== 'undefined') {
+      slideObserver = new ResizeObserver(() => scheduleSyncStageFrames());
+    }
+
+    const frag = document.createDocumentFragment();
+    for (const item of toRender) {
+      const frame = document.createElement('div');
+      frame.className = 'board-stage-frame';
+      frame.dataset.slideIdx = String(item.idx);
+      const stage = document.createElement('div');
+      stage.className = 'board-stage';
+      const slideEl = renderSlideElement(item.slide, {
+        index: item.idx,
+        total: list.length,
+        interactive,
+      });
+      stage.appendChild(slideEl);
+      frame.appendChild(stage);
+      frag.appendChild(frame);
+      if (slideObserver) slideObserver.observe(slideEl);
+      slideEl.querySelectorAll('img').forEach(img => {
+        if (!img.complete) img.addEventListener('load', () => scheduleSyncStageFrames(), { once: true });
+      });
+    }
+    stageList.appendChild(frag);
+
+    document.fonts?.ready?.then(() => {
+      if (!destroyed) scheduleSyncStageFrames();
+    }).catch(() => {});
+
+    if (flowMode === 'page') {
+      const steps = getSteps();
+      if (revealCount === Infinity || !stepMode || slide.layout === 'cover') {
+        revealCount = steps.length;
+      } else {
+        revealCount = Math.max(1, Math.min(revealCount, steps.length));
+      }
+      applyReveal();
+    } else {
+      revealCount = Infinity;
+    }
+
+    if (splitLecture) ensureLecturePaneMounted();
+    renderChromeControls();
     updateLayoutMetrics();
-    onStateChange?.({ scope, slideIdx: curIdx, slideId: slide.id });
+
+    if (flowMode === 'scroll' && curIdx > 0) {
+      requestAnimationFrame(() => {
+        if (!destroyed) scrollToSlideInStream(curIdx, false);
+      });
+    }
+    if (splitLecture) {
+      scheduleLectureSync(slide, 80);
+    }
   }
 
   function stepNext() {
     const list = filteredSlides();
-    const steps = getSteps();
-    if (stepMode && revealCount < steps.length) {
-      revealCount += 1;
-      applyReveal();
-      updateStepFooter();
-      const slideEl = stage.firstElementChild;
-      const target = steps[revealCount - 1];
-      if (target && slideEl?.classList.contains('is-expanded')) {
-        target.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    if (flowMode === 'page') {
+      const steps = getSteps();
+      if (stepMode && revealCount < steps.length) {
+        revealCount += 1;
+        applyReveal();
+        updateStepFooter();
+        const slideEl = stageList.querySelector('.board-slide');
+        const target = steps[revealCount - 1];
+        if (target && slideEl?.classList.contains('is-expanded')) {
+          target.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+        return;
       }
-      return;
     }
     if (curIdx < list.length - 1) {
-      curIdx += 1;
-      revealCount = stepMode ? 1 : Infinity;
-      showDrawer = false;
-      renderCurrent();
+      if (flowMode === 'scroll') {
+        goToSlide(curIdx + 1, true);
+      } else {
+        curIdx += 1;
+        revealCount = stepMode ? 1 : Infinity;
+        showDrawer = false;
+        renderSlidesView();
+      }
     }
   }
 
   function stepPrev() {
     if (curIdx > 0) {
-      curIdx -= 1;
-      revealCount = Infinity;
-      showDrawer = false;
-      renderCurrent();
+      if (flowMode === 'scroll') {
+        goToSlide(curIdx - 1, true);
+      } else {
+        curIdx -= 1;
+        revealCount = Infinity;
+        showDrawer = false;
+        renderSlidesView();
+      }
     }
   }
+
+  // Track active slide during continuous scroll mode
+  const onViewportScroll = () => {
+    updateScrollHint();
+    if (flowMode !== 'scroll' || scrollTrackRaf) return;
+    scrollTrackRaf = requestAnimationFrame(() => {
+      scrollTrackRaf = 0;
+      if (destroyed || flowMode !== 'scroll') return;
+      const frames = [...stageList.querySelectorAll('.board-stage-frame')];
+      if (!frames.length) return;
+      const vpRect = viewport.getBoundingClientRect();
+      const anchorY = vpRect.top + vpRect.height * 0.35;
+      let bestIdx = curIdx;
+      let bestDist = Infinity;
+      for (const f of frames) {
+        const r = f.getBoundingClientRect();
+        let d = 0;
+        if (anchorY < r.top) d = r.top - anchorY;
+        else if (anchorY > r.bottom) d = anchorY - r.bottom;
+        if (d < bestDist) {
+          bestDist = d;
+          bestIdx = Number(f.dataset.slideIdx);
+        }
+      }
+      if (bestIdx !== curIdx) {
+        curIdx = bestIdx;
+        syncActiveSlideChrome();
+        scheduleLectureSync(filteredSlides()[curIdx], 160);
+      }
+    });
+  };
+  viewport.addEventListener('scroll', onViewportScroll, { passive: true });
+
+  // Wheel-to-flip in single-page mode (respects internal scroll boundaries first)
+  let wheelAccum = 0;
+  let lastWheelAt = 0;
+  let lastWheelFlipAt = 0;
+  function findInnerScrollable(target, dy) {
+    let el = target instanceof Element ? target : null;
+    while (el && el !== viewport) {
+      const style = getComputedStyle(el);
+      const oy = style.overflowY;
+      if ((oy === 'auto' || oy === 'scroll') && el.scrollHeight > el.clientHeight + 2) {
+        if (dy > 0 && el.scrollTop < el.scrollHeight - el.clientHeight - 2) return el;
+        if (dy < 0 && el.scrollTop > 2) return el;
+      }
+      el = el.parentElement;
+    }
+    return null;
+  }
+
+  const onViewportWheel = e => {
+    if (flowMode !== 'page' || showGrid || e.ctrlKey || e.metaKey) return;
+    if (Math.abs(e.deltaX) > Math.abs(e.deltaY) || e.deltaY === 0) return;
+
+    const dy = e.deltaMode === 1 ? e.deltaY * 32 : (e.deltaMode === 2 ? e.deltaY * 320 : e.deltaY);
+    if (findInnerScrollable(e.target, dy)) {
+      wheelAccum = 0;
+      return;
+    }
+    const maxVpScroll = Math.max(0, viewport.scrollHeight - viewport.clientHeight);
+    if (dy > 0 && viewport.scrollTop < maxVpScroll - 4) {
+      wheelAccum = 0;
+      return;
+    }
+    if (dy < 0 && viewport.scrollTop > 4) {
+      wheelAccum = 0;
+      return;
+    }
+
+    e.preventDefault();
+    const now = performance.now();
+    if (now - lastWheelAt > 250 || (wheelAccum !== 0 && Math.sign(dy) !== Math.sign(wheelAccum))) {
+      wheelAccum = 0;
+    }
+    lastWheelAt = now;
+    wheelAccum += dy;
+
+    if (Math.abs(wheelAccum) >= 50 && now - lastWheelFlipAt >= 360) {
+      const dir = wheelAccum > 0 ? 1 : -1;
+      wheelAccum = 0;
+      lastWheelFlipAt = now;
+      if (dir > 0) stepNext();
+      else stepPrev();
+    }
+  };
+  viewport.addEventListener('wheel', onViewportWheel, { passive: false });
+
+  // Horizontal touch swipe in page mode
+  let touchStartX = 0;
+  let touchStartY = 0;
+  let touchTrackable = false;
+  const onTouchStart = e => {
+    if (flowMode !== 'page' || e.touches.length !== 1) { touchTrackable = false; return; }
+    const t = e.target instanceof Element ? e.target : null;
+    if (t && t.closest('.b-eq-math, .b-code-pre, .b-table-wrap')) {
+      touchTrackable = false;
+      return;
+    }
+    touchTrackable = true;
+    touchStartX = e.touches[0].clientX;
+    touchStartY = e.touches[0].clientY;
+  };
+  const onTouchEnd = e => {
+    if (!touchTrackable || flowMode !== 'page' || !e.changedTouches.length) return;
+    touchTrackable = false;
+    const dx = e.changedTouches[0].clientX - touchStartX;
+    const dy = e.changedTouches[0].clientY - touchStartY;
+    if (Math.abs(dx) >= 56 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+      if (dx < 0) stepNext();
+      else stepPrev();
+    }
+  };
+  viewport.addEventListener('touchstart', onTouchStart, { passive: true });
+  viewport.addEventListener('touchend', onTouchEnd, { passive: true });
+
+  // Draggable split divider between board slides and lecture prose
+  let draggingDivider = false;
+  const onDivMove = e => {
+    if (!draggingDivider) return;
+    const rect = mainArea.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    applySplitRatio(((e.clientX - rect.left) / rect.width) * 100, false);
+  };
+  const onDivUp = () => {
+    if (!draggingDivider) return;
+    draggingDivider = false;
+    splitDivider.classList.remove('is-dragging');
+    document.body.style.userSelect = '';
+    applySplitRatio(splitRatio, true);
+    updateLayoutMetrics();
+  };
+  splitDivider.addEventListener('pointerdown', e => {
+    if (isMobileViewport()) return;
+    e.preventDefault();
+    draggingDivider = true;
+    splitDivider.classList.add('is-dragging');
+    document.body.style.userSelect = 'none';
+    splitDivider.setPointerCapture?.(e.pointerId);
+  });
+  splitDivider.addEventListener('pointermove', onDivMove);
+  splitDivider.addEventListener('pointerup', onDivUp);
+  splitDivider.addEventListener('pointercancel', onDivUp);
+  splitDivider.addEventListener('dblclick', () => {
+    applySplitRatio(56, true);
+    updateLayoutMetrics();
+  });
+  splitDivider.addEventListener('keydown', e => {
+    if (e.key === 'ArrowLeft') { e.preventDefault(); applySplitRatio(splitRatio - 3, true); updateLayoutMetrics(); }
+    else if (e.key === 'ArrowRight') { e.preventDefault(); applySplitRatio(splitRatio + 3, true); updateLayoutMetrics(); }
+  });
+
+  // Dismiss mobile popovers when tapping outside
+  const onOverlayClick = e => {
+    if (mobileSheetOpen && !e.target.closest('.board-mobile-sheet') && !e.target.closest('[data-act="mobile-sheet"]')) {
+      mobileSheetOpen = false;
+      syncActiveSlideChrome();
+    }
+    if (mobileMoreOpen && !e.target.closest('.board-mobile-more') && !e.target.closest('[data-act="mobile-more"]')) {
+      mobileMoreOpen = false;
+      syncActiveSlideChrome();
+    }
+  };
+  overlay.addEventListener('click', onOverlayClick);
 
   function onKeyDown(e) {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -1482,8 +2241,14 @@ export function mountBoardOverlay({
     if (e.key === 'Escape') {
       e.preventDefault();
       e.stopImmediatePropagation();
-      if (showGrid) { showGrid = false; syncChromeAndOverlays(); return; }
-      if (showDrawer) { showDrawer = false; syncChromeAndOverlays(); return; }
+      if (mobileSheetOpen || mobileMoreOpen) {
+        mobileSheetOpen = false;
+        mobileMoreOpen = false;
+        syncActiveSlideChrome();
+        return;
+      }
+      if (showGrid) { showGrid = false; syncActiveSlideChrome(); return; }
+      if (showDrawer) { showDrawer = false; syncActiveSlideChrome(); return; }
       destroy();
       return;
     }
@@ -1491,7 +2256,7 @@ export function mountBoardOverlay({
       if (e.key === 'g' || e.key === 'G') {
         e.preventDefault();
         showGrid = false;
-        syncChromeAndOverlays();
+        syncActiveSlideChrome();
       }
       return;
     }
@@ -1505,21 +2270,29 @@ export function mountBoardOverlay({
       if (ae && ae.matches('button, a')) return;
       e.preventDefault();
       stepNext();
+    } else if (e.key === 'v' || e.key === 'V') {
+      e.preventDefault();
+      toggleFlowMode();
+    } else if (e.key === 's' || e.key === 'S') {
+      if (sourceProseEl) {
+        e.preventDefault();
+        toggleSplitLecture();
+      }
     } else if (e.key === 'd' || e.key === 'D') {
       if (filteredSlides()[curIdx]?.drawer) {
         e.preventDefault();
         showDrawer = !showDrawer;
-        syncChromeAndOverlays();
+        syncActiveSlideChrome();
       }
     } else if (e.key === 'n' || e.key === 'N') {
       e.preventDefault();
       showNotes = !showNotes;
-      syncChromeAndOverlays();
+      syncActiveSlideChrome();
     } else if (e.key === 'g' || e.key === 'G') {
       e.preventDefault();
       showGrid = !showGrid;
       if (showGrid) renderGrid();
-      syncChromeAndOverlays();
+      syncActiveSlideChrome();
     } else if (e.key === 'o' || e.key === 'O') {
       e.preventDefault();
       const s = filteredSlides()[curIdx];
@@ -1536,26 +2309,365 @@ export function mountBoardOverlay({
   }
 
   window.addEventListener('keydown', onKeyDown, true);
-  renderCurrent();
+  renderSlidesView();
 
-  let destroyed = false;
   function destroy() {
     if (destroyed) return;
     destroyed = true;
+    cancelAnimationFrame(syncFrameRaf);
+    cancelAnimationFrame(scrollTrackRaf);
+    clearTimeout(lectureSyncTimer);
     if (slideObserver) {
       slideObserver.disconnect();
       slideObserver = null;
     }
+    if (vpObserver) {
+      vpObserver.disconnect();
+      vpObserver = null;
+    }
     window.removeEventListener('resize', onResize);
     viewport.removeEventListener('scroll', onViewportScroll);
+    viewport.removeEventListener('wheel', onViewportWheel);
+    viewport.removeEventListener('touchstart', onTouchStart);
+    viewport.removeEventListener('touchend', onTouchEnd);
+    overlay.removeEventListener('click', onOverlayClick);
     window.removeEventListener('keydown', onKeyDown, true);
+    document.body.style.userSelect = '';
     if (document.fullscreenElement === overlay) {
       document.exitFullscreen?.().catch(() => {});
     }
-    document.documentElement.style.overflow = '';
+    document.documentElement.style.overflow = prevDocOverflow;
     overlay.remove();
     onClose?.();
   }
 
   return { destroy };
+}
+
+/* ===== Compact Embedded Board Viewer for Dual-Pane #split Workspace ===== */
+export function mountEmbeddedBoard(containerEl, {
+  resolvedBoard,
+  initialScope = 'all',
+  onOpenFullscreen,
+  onOpenImage,
+}) {
+  const allSlides = resolvedBoard.slides || [];
+  let scope = initialScope;
+  let curIdx = 0;
+  let flowMode = 'scroll';
+  let stepMode = false;
+  let revealCount = Infinity;
+  let currentScale = 1;
+  let syncRaf = 0;
+  let scrollRaf = 0;
+  let destroyed = false;
+
+  const hasLecture = allSlides.some(s => s.kind !== 'exercise');
+  const hasExercise = allSlides.some(s => s.kind === 'exercise');
+  const hasCoreSubset = allSlides.some(s => s.tier === 'detail');
+
+  function filteredSlides() {
+    if (scope === 'lecture') return allSlides.filter(s => s.kind !== 'exercise');
+    if (scope === 'exercise') return allSlides.filter(s => s.kind === 'exercise');
+    if (scope === 'core') return allSlides.filter(s => s.tier === 'core');
+    return allSlides;
+  }
+
+  const root = document.createElement('div');
+  root.className = 'board-embedded';
+
+  const toolbar = document.createElement('div');
+  toolbar.className = 'board-embedded-bar';
+
+  const body = document.createElement('div');
+  body.className = 'board-embedded-body';
+
+  const stageList = document.createElement('div');
+  stageList.className = 'board-stage-list';
+  body.appendChild(stageList);
+  root.append(toolbar, body);
+  containerEl.innerHTML = '';
+  containerEl.appendChild(root);
+
+  let ro = null;
+  let slideRo = null;
+
+  function isReflow() {
+    return (containerEl.clientWidth || 0) <= 520;
+  }
+
+  function flushFrames() {
+    syncRaf = 0;
+    if (destroyed) return;
+    const frames = [...stageList.querySelectorAll('.board-stage-frame')];
+    if (!frames.length) return;
+    if (isReflow()) {
+      for (const f of frames) {
+        f.style.width = '';
+        f.style.height = '';
+        f.querySelector('.board-slide')?.classList.remove('is-expanded');
+      }
+      return;
+    }
+    const availW = Math.max(220, (body.clientWidth || containerEl.clientWidth || 640) - 24);
+    currentScale = Math.max(0.15, Math.min(availW / 1920, 1));
+    stageList.style.setProperty('--board-scale', currentScale.toFixed(4));
+
+    const heights = frames.map(f => {
+      const s = f.querySelector('.board-slide');
+      if (!s) return 1080;
+      const isCover = s.classList.contains('is-cover');
+      return isCover ? 1080 : Math.max(1080, Math.ceil(s.offsetHeight));
+    });
+    const wPx = `${(1920 * currentScale).toFixed(2)}px`;
+    frames.forEach((f, i) => {
+      const s = f.querySelector('.board-slide');
+      const isCover = s?.classList.contains('is-cover');
+      if (s) s.classList.toggle('is-expanded', !isCover && heights[i] > 1084);
+      const fh = isCover ? 1080 : Math.max(1080, Math.ceil(s?.offsetHeight || heights[i]));
+      f.style.width = wPx;
+      f.style.height = `${(fh * currentScale).toFixed(2)}px`;
+    });
+  }
+
+  function scheduleFrames() {
+    if (syncRaf) return;
+    syncRaf = requestAnimationFrame(flushFrames);
+  }
+
+  function updateMetrics() {
+    root.classList.toggle('is-scroll-mode', flowMode === 'scroll');
+    root.classList.toggle('is-page-mode', flowMode === 'page');
+    root.classList.toggle('is-mobile-reflow', isReflow());
+    flushFrames();
+  }
+
+  function updateCounter() {
+    const list = filteredSlides();
+    const el = toolbar.querySelector('[data-emb-counter]');
+    if (el) el.textContent = `${curIdx + 1} / ${list.length}`;
+    const secSel = toolbar.querySelector('[data-emb-sec]');
+    const slide = list[curIdx];
+    if (secSel && slide?.section) {
+      const opt = [...secSel.options].find(o => o.dataset.secId === slide.section);
+      if (opt) secSel.value = opt.value;
+    }
+  }
+
+  function renderToolbar() {
+    const list = filteredSlides();
+    const slide = list[curIdx];
+    const scopeOptions = [
+      `<option value="all" ${scope === 'all' ? 'selected' : ''}>全部 (${allSlides.length})</option>`,
+    ];
+    if (hasLecture && hasExercise) {
+      scopeOptions.push(`<option value="lecture" ${scope === 'lecture' ? 'selected' : ''}>正文 (${allSlides.filter(s => s.kind !== 'exercise').length})</option>`);
+      scopeOptions.push(`<option value="exercise" ${scope === 'exercise' ? 'selected' : ''}>习题 (${allSlides.filter(s => s.kind === 'exercise').length})</option>`);
+    }
+    if (hasCoreSubset) {
+      scopeOptions.push(`<option value="core" ${scope === 'core' ? 'selected' : ''}>骨架 (${allSlides.filter(s => s.tier === 'core').length})</option>`);
+    }
+    const secSeen = [];
+    list.forEach((s, idx) => {
+      const key = s.section || 'other';
+      if (key !== 'cover' && !secSeen.some(x => x.id === key)) {
+        const meta = (resolvedBoard.sections || []).find(sc => sc.id === key);
+        const label = (meta?.title || key).replace(/^(第\s*\d+\s*章|[\d.]+\s*)/, m => m.trim() + ' ').slice(0, 14);
+        secSeen.push({ id: key, idx, label });
+      }
+    });
+
+    toolbar.innerHTML = `
+      <select class="board-emb-select" data-emb-scope aria-label="筛选板书">${scopeOptions.join('')}</select>
+      ${secSeen.length ? `<select class="board-emb-select" data-emb-sec aria-label="跳转章节">${secSeen.map(sc => `<option value="${sc.idx}" data-sec-id="${esc(sc.id)}" ${slide?.section === sc.id ? 'selected' : ''}>${esc(sc.label)}</option>`).join('')}</select>` : ''}
+      <button type="button" class="board-ctrl-btn ${flowMode === 'scroll' ? 'active' : ''}" data-emb-act="flow">${flowMode === 'scroll' ? '滚动' : '翻页'}</button>
+      <button type="button" class="board-ctrl-btn ${stepMode ? 'active' : ''}" data-emb-act="step">${stepMode ? '步进:开' : '步进:关'}</button>
+      <div class="board-emb-spacer"></div>
+      <button type="button" class="board-ctrl-btn" data-emb-act="prev" title="上一页">←</button>
+      <span class="board-emb-counter" data-emb-counter>${curIdx + 1} / ${list.length}</span>
+      <button type="button" class="board-ctrl-btn" data-emb-act="next" title="下一页">→</button>
+      ${onOpenFullscreen ? `<button type="button" class="board-ctrl-btn" data-emb-act="full" title="全屏打开">全屏</button>` : ''}
+    `;
+
+    toolbar.querySelector('[data-emb-scope]')?.addEventListener('change', e => {
+      scope = e.target.value;
+      curIdx = 0;
+      revealCount = stepMode ? 1 : Infinity;
+      renderSlides();
+    });
+    toolbar.querySelector('[data-emb-sec]')?.addEventListener('change', e => {
+      goTo(Number(e.target.value));
+    });
+    toolbar.querySelector('[data-emb-act="flow"]')?.addEventListener('click', () => {
+      flowMode = flowMode === 'scroll' ? 'page' : 'scroll';
+      if (flowMode === 'scroll') { stepMode = false; revealCount = Infinity; }
+      renderSlides();
+    });
+    toolbar.querySelector('[data-emb-act="step"]')?.addEventListener('click', () => {
+      stepMode = !stepMode;
+      if (stepMode && flowMode === 'scroll') flowMode = 'page';
+      revealCount = stepMode ? 1 : Infinity;
+      renderSlides();
+    });
+    toolbar.querySelector('[data-emb-act="prev"]')?.addEventListener('click', prevSlide);
+    toolbar.querySelector('[data-emb-act="next"]')?.addEventListener('click', nextSlide);
+    toolbar.querySelector('[data-emb-act="full"]')?.addEventListener('click', () => {
+      onOpenFullscreen?.(scope, curIdx);
+    });
+  }
+
+  function applyReveal() {
+    const steps = [...stageList.querySelectorAll('.b-step')];
+    if (!stepMode || flowMode === 'scroll') {
+      steps.forEach(el => el.classList.remove('is-hidden'));
+      return;
+    }
+    steps.forEach((el, idx) => el.classList.toggle('is-hidden', idx >= revealCount));
+  }
+
+  function renderSlides() {
+    const list = filteredSlides();
+    if (!list.length) return;
+    curIdx = Math.max(0, Math.min(curIdx, list.length - 1));
+    if (slideRo) { slideRo.disconnect(); slideRo = null; }
+    if (typeof ResizeObserver !== 'undefined') slideRo = new ResizeObserver(() => scheduleFrames());
+
+    stageList.innerHTML = '';
+    const interactive = flowMode === 'page' && stepMode;
+    const items = flowMode === 'scroll'
+      ? list.map((s, idx) => ({ slide: s, idx }))
+      : [{ slide: list[curIdx], idx: curIdx }];
+
+    const frag = document.createDocumentFragment();
+    for (const it of items) {
+      const frame = document.createElement('div');
+      frame.className = 'board-stage-frame';
+      frame.dataset.slideIdx = String(it.idx);
+      const stage = document.createElement('div');
+      stage.className = 'board-stage';
+      const slideEl = renderSlideElement(it.slide, { index: it.idx, total: list.length, interactive });
+      stage.appendChild(slideEl);
+      frame.appendChild(stage);
+      frag.appendChild(frame);
+      if (slideRo) slideRo.observe(slideEl);
+      slideEl.querySelectorAll('img').forEach(img => {
+        if (!img.complete) img.addEventListener('load', () => scheduleFrames(), { once: true });
+      });
+    }
+    stageList.appendChild(frag);
+    if (flowMode === 'page') {
+      const steps = [...stageList.querySelectorAll('.b-step')];
+      revealCount = stepMode ? Math.max(1, Math.min(revealCount, steps.length)) : steps.length;
+      applyReveal();
+    }
+    renderToolbar();
+    updateMetrics();
+  }
+
+  function goTo(idx) {
+    const list = filteredSlides();
+    curIdx = Math.max(0, Math.min(idx, list.length - 1));
+    revealCount = stepMode ? 1 : Infinity;
+    if (flowMode === 'scroll') {
+      updateCounter();
+      const frame = stageList.querySelector(`.board-stage-frame[data-slide-idx="${curIdx}"]`);
+      if (frame) {
+        const bRect = body.getBoundingClientRect();
+        const fRect = frame.getBoundingClientRect();
+        body.scrollTo({ top: Math.max(0, body.scrollTop + (fRect.top - bRect.top) - 10), behavior: 'smooth' });
+      }
+    } else {
+      renderSlides();
+    }
+  }
+
+  function nextSlide() {
+    const list = filteredSlides();
+    if (flowMode === 'page' && stepMode) {
+      const steps = [...stageList.querySelectorAll('.b-step')];
+      if (revealCount < steps.length) {
+        revealCount += 1;
+        applyReveal();
+        return;
+      }
+    }
+    if (curIdx < list.length - 1) goTo(curIdx + 1);
+  }
+
+  function prevSlide() {
+    if (curIdx > 0) goTo(curIdx - 1);
+  }
+
+  const onScroll = () => {
+    if (flowMode !== 'scroll' || scrollRaf) return;
+    scrollRaf = requestAnimationFrame(() => {
+      scrollRaf = 0;
+      if (destroyed) return;
+      const frames = [...stageList.querySelectorAll('.board-stage-frame')];
+      const br = body.getBoundingClientRect();
+      const anchor = br.top + br.height * 0.35;
+      let best = curIdx;
+      let bestD = Infinity;
+      for (const f of frames) {
+        const r = f.getBoundingClientRect();
+        const d = anchor < r.top ? r.top - anchor : (anchor > r.bottom ? anchor - r.bottom : 0);
+        if (d < bestD) { bestD = d; best = Number(f.dataset.slideIdx); }
+      }
+      if (best !== curIdx) {
+        curIdx = best;
+        updateCounter();
+      }
+    });
+  };
+  body.addEventListener('scroll', onScroll, { passive: true });
+
+  let wheelAcc = 0;
+  let lastW = 0;
+  let lastFlip = 0;
+  const onWheel = e => {
+    if (flowMode !== 'page' || e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY) || e.deltaY === 0) return;
+    const dy = e.deltaMode === 1 ? e.deltaY * 32 : e.deltaY;
+    const maxS = Math.max(0, body.scrollHeight - body.clientHeight);
+    if ((dy > 0 && body.scrollTop < maxS - 4) || (dy < 0 && body.scrollTop > 4)) { wheelAcc = 0; return; }
+    e.preventDefault();
+    const now = performance.now();
+    if (now - lastW > 250 || (wheelAcc !== 0 && Math.sign(dy) !== Math.sign(wheelAcc))) wheelAcc = 0;
+    lastW = now;
+    wheelAcc += dy;
+    if (Math.abs(wheelAcc) >= 50 && now - lastFlip >= 360) {
+      const dir = wheelAcc > 0 ? 1 : -1;
+      wheelAcc = 0;
+      lastFlip = now;
+      if (dir > 0) nextSlide();
+      else prevSlide();
+    }
+  };
+  body.addEventListener('wheel', onWheel, { passive: false });
+
+  const onClick = e => {
+    const img = e.target.closest('img');
+    if (img && onOpenImage) onOpenImage(img, stageList);
+  };
+  stageList.addEventListener('click', onClick);
+
+  if (typeof ResizeObserver !== 'undefined') {
+    ro = new ResizeObserver(() => updateMetrics());
+    ro.observe(containerEl);
+  }
+  renderSlides();
+
+  return {
+    destroy() {
+      if (destroyed) return;
+      destroyed = true;
+      cancelAnimationFrame(syncRaf);
+      cancelAnimationFrame(scrollRaf);
+      ro?.disconnect();
+      slideRo?.disconnect();
+      body.removeEventListener('scroll', onScroll);
+      body.removeEventListener('wheel', onWheel);
+      stageList.removeEventListener('click', onClick);
+      root.remove();
+    },
+  };
 }

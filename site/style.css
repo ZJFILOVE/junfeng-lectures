@@ -1697,7 +1697,7 @@ main:focus { outline: none; }
 .lightbox {
   position: fixed;
   inset: 0;
-  z-index: 260;
+  z-index: 1100;
   background: rgba(13, 12, 10, 0.94);
   display: flex;
   flex-direction: column;
@@ -3913,3 +3913,7 @@ body::before,
     opacity: 1;
   }
 }
+
+/* Embedded board inside dual-pane split */
+.split-pane-scroll.has-board { padding: 0; overflow: hidden; display: flex; flex-direction: column; }
+.split-pane-scroll.has-board > .board-embedded-host { flex: 1 1 auto; min-height: 0; }

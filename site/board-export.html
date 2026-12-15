@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Board Export & Audit</title>
+  <link rel="stylesheet" href="./vendor/katex.min.css">
+  <link rel="stylesheet" href="./board-mode.css?v=cab84a73">
+  <style>
+    @font-face {
+      font-family: 'Geist';
+      src: url('./fonts/geist-latin-400-normal.woff2') format('woff2');
+      font-style: normal;
+      font-weight: 400;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: 'Geist';
+      src: url('./fonts/geist-latin-500-normal.woff2') format('woff2');
+      font-style: normal;
+      font-weight: 500;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: 'Geist';
+      src: url('./fonts/geist-latin-600-normal.woff2') format('woff2');
+      font-style: normal;
+      font-weight: 600;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: 'Geist';
+      src: url('./fonts/geist-latin-700-normal.woff2') format('woff2');
+      font-style: normal;
+      font-weight: 700;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: 'Geist Mono';
+      src: url('./fonts/geist-mono-latin-400-normal.woff2') format('woff2');
+      font-style: normal;
+      font-weight: 400;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: 'Geist Mono';
+      src: url('./fonts/geist-mono-latin-500-normal.woff2') format('woff2');
+      font-style: normal;
+      font-weight: 500;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: 'Geist Mono';
+      src: url('./fonts/geist-mono-latin-600-normal.woff2') format('woff2');
+      font-style: normal;
+      font-weight: 600;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: 'Geist Mono';
+      src: url('./fonts/geist-mono-latin-700-normal.woff2') format('woff2');
+      font-style: normal;
+      font-weight: 700;
+      font-display: swap;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: #f7f5ed;
+    }
+  </style>
+  <script src="./vendor/katex.min.js"></script>
+  <script src="./vendor/highlight.min.js"></script>
+</head>
+<body class="is-board-print">
+  <main id="board-export-root"></main>
+  <script type="module" src="./modules/board-export-entry.js?v=cab84a73"></script>
+</body>
+</html>

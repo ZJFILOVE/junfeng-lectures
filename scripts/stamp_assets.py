@@ -18,7 +18,7 @@ HASH_INPUTS = [
     "style.css",
     "fx-suite.css",
     "audio-studio.css",
-    "exercise-mode.css",
+    "board-mode.css",
     "tail-memory.js",
     "app.js",
     "audio-studio.js",
@@ -72,17 +72,18 @@ def main():
     token = compute_bundle_token()
     updated = []
 
-    # 1. site/index.html: stamp all local ./foo.ext?v=... references
-    idx_path = SITE_DIR / "index.html"
-    if idx_path.is_file():
-        s = idx_path.read_text(encoding="utf-8")
-        s2 = re.sub(
-            r'(\./[a-zA-Z0-9_./-]+\.(?:js|css))\?v=[a-zA-Z0-9_-]+',
-            rf"\1?v={token}",
-            s,
-        )
-        if write_if_changed(idx_path, s2):
-            updated.append("site/index.html")
+    # 1. site/index.html & site/board-export.html: stamp all local ./foo.ext?v=... references
+    for html_rel in ("site/index.html", "site/board-export.html"):
+        html_path = ROOT_DIR / html_rel
+        if html_path.is_file():
+            s = html_path.read_text(encoding="utf-8")
+            s2 = re.sub(
+                r'(\./[a-zA-Z0-9_./-]+\.(?:js|css))\?v=[a-zA-Z0-9_-]+',
+                rf"\1?v={token}",
+                s,
+            )
+            if write_if_changed(html_path, s2):
+                updated.append(html_rel)
 
     # 2. site/app.js: stamp ./audio-studio.js, ./audio-studio.css, ./meridian-extras.js, ./modules/*.js
     app_path = SITE_DIR / "app.js"

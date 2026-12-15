@@ -80,6 +80,7 @@ patterns = (
     "data/*.json", "data/vocab/*.json", "data/catalog/*/*.json",
     "data/lexicon/*.json", "data/scenes/*.json", "data/word_cards/*.json",
     "content/**/*.md", "content-tikz/**/*.md",
+    "boards/**/*.json",
     "assets/**/*.svg", "audio/**/audio_manifest.json",
 )
 

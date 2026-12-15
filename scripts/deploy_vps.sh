@@ -139,7 +139,7 @@ if command -v rsync >/dev/null 2>&1; then
     RSYNC_LINK_OPT=(--link-dest="$PREV_REL/lectures")
   fi
   rsync -avz --delete "${RSYNC_LINK_OPT[@]}" \
-    --exclude='/audio' --exclude='/pdfs' \
+    --exclude='/audio' --exclude='/pdfs' --exclude='*.tex' \
     -e "$RSYNC_RSH" "$ROOT_DIR/site/" "${VPS_USER}@${VPS_HOST}:$VPS_REMOTE_BASE/releases/$REL_NAME/lectures/"
 
   echo "==> 3. Incrementally syncing audio/ and pdfs/ to ${VPS_REMOTE_BASE}/media/..."
@@ -150,7 +150,7 @@ if command -v rsync >/dev/null 2>&1; then
     rsync -avz --delete -e "$RSYNC_RSH" "$ROOT_DIR/site/pdfs/" "${VPS_USER}@${VPS_HOST}:$VPS_REMOTE_BASE/media/pdfs/"
   fi
 else
-  tar -C "$ROOT_DIR/site" --exclude='./audio' --exclude='./pdfs' -czf - . | \
+  tar -C "$ROOT_DIR/site" --exclude='./audio' --exclude='./pdfs' --exclude='*.tex' -czf - . | \
     ssh "${SSH_OPTS[@]}" "${VPS_USER}@${VPS_HOST}" "tar -xzf - -C '$VPS_REMOTE_BASE/releases/$REL_NAME/lectures'"
   for subdir in audio pdfs; do
     if [ -d "$ROOT_DIR/site/$subdir" ]; then
